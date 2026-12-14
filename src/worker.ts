@@ -1577,8 +1577,12 @@ export const plugin = definePlugin({
                     if(attempts>=3||activity.lastStage==="board"){
                       if(isTelegramUpdateAllowed(config,update)){
                         const src=update.callback_query?.message??update.message;
-                        if(src?.chat.type==="private"&&String(src.chat.id)===config.defaultChatId)
-                          await sendMessage(ctx,token,config.defaultChatId,"Не удалось подтвердить обработку. Проверь вопрос в Paperclip.").catch(()=>null);
+                        if(src?.chat.type==="private"&&String(src.chat.id)===config.defaultChatId){
+                          const problem = update.callback_query || update.message?.reply_to_message
+                            ? "Не удалось подтвердить обработку. Проверь вопрос в Paperclip."
+                            : "Не удалось обработать сообщение. Попробуй команду ещё раз.";
+                          await sendMessage(ctx,token,config.defaultChatId,problem).catch(()=>null);
+                        }
                       }
                       return;
                     }
@@ -2925,13 +2929,16 @@ export async function handleUpdate(
     }
     if(!message?.text)return;
     const cmd=/^\/(status|issues|agents)(?:@\w+)?(?:\s+(.*))?$/i.exec(message.text.trim());
+    activity.lastStage = cmd ? "command:" + cmd[1].toLowerCase() : "help";
     if(!cmd){
       await sendMessage(ctx,token,chat,"/status — состояние Paperclip\n/issues — задачи\n/agents — агенты\n\nВыбери вариант кнопкой. Для своего ответа ответь текстом на карточку вопроса. Согласования остаются в Paperclip.");
+      activity.lastStage="handled";
       return;
     }
     const cid=await resolveCompanyIdOrNull(ctx,chat);
     if(!cid)return;
     await handleCommand(ctx,token,chat,cmd[1].toLowerCase(),cmd[2]??"",undefined,baseUrl,publicUrl,cid,undefined,undefined,undefined,notificationFlagsOf(configFor(cid)));
+    activity.lastStage="handled";
     return;
   }
   if (update.callback_query) {

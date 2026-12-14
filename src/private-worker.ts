@@ -4,6 +4,7 @@ import {alias,settings,privateTelegram,readBinding,activity,pairState} from "./p
 import {loadOpenCards,loadCard,getAwaitingText,saveCard,addOpenCard} from "./question-cards.js";
 import {getPersistedTelegramUpdateOffset,persistTelegramUpdateOffset} from "./polling-offset.js";
 import {useBoard} from "./local-board.js";
+import {metricHealth} from "./telegram-metrics.js";
 
 const upstream=plugin.definition;
 let company="", chat="", owner="", active=false;
@@ -20,7 +21,7 @@ const privatePlugin=definePlugin({
     host.data.register("private-status.read",async()=>{
       const refs=(await loadOpenCards(ctx)).filter(ref=>ref.chatId===chat);
       const cards=await Promise.all(refs.map(ref=>loadCard(ctx,ref)));
-      return {...activity,open:cards.length,
+      return {...activity,...metricHealth,open:cards.length,
         actionable:cards.filter(c=>c?.boardDigest&&c.ownerUserId===owner&&c.companyId===company).length,
         awaitingText:!!(await getAwaitingText(ctx,chat))};
     });

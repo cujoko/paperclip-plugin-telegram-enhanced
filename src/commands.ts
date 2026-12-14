@@ -1,6 +1,7 @@
 import type { PluginContext, PluginEvent, Agent, Issue, Project } from "@paperclipai/plugin-sdk";
 import { sendMessage, escapeMarkdownV2, sendChatAction } from "./telegram-api.js";
 import { METRIC_NAMES } from "./constants.js";
+import { countTelegramEvent } from "./telegram-metrics.js";
 import { handleAcpCommand } from "./acp-bridge.js";
 import { buildPaperclipAuthHeaders, fetchPaperclipApi, type CfAccessHeaders } from "./paperclip-api.js";
 import { formatCompanyChoices, listCompaniesResilient, resolveCompanyInput } from "./company-directory.js";
@@ -118,7 +119,7 @@ export async function handleCommand(
   cfAccessHeaders?: CfAccessHeaders,
   notificationFlags?: NotificationFlags,
 ): Promise<void> {
-  await ctx.metrics.write(METRIC_NAMES.commandsHandled, 1);
+  countTelegramEvent(ctx, METRIC_NAMES.commandsHandled);
 
   // Resolve once so the unlinked-chat gate and every handler below agree on
   // the same company — never fall back to another company's data just
@@ -218,6 +219,10 @@ async function handleStatus(
       inlineKeyboard,
     });
   } catch (err) {
+    if (token === "private-chat") {
+      await sendMessage(ctx, token, chatId, "Не удалось получить состояние Paperclip. Попробуй /status ещё раз.");
+      return;
+    }
     // Report the actual failure. Blaming every error on a missing /connect link
     // sent an already-linked chat chasing a link it had (ODIAA-1927): the real
     // cause was the company-scoped read failing.
@@ -285,7 +290,8 @@ async function handleIssues(
       ctx,
       token,
       chatId,
-      `Could not fetch issues${filter}. Make sure this chat is linked with /connect.`,
+      token === "private-chat" ? "Не удалось получить список задач. Попробуй /issues ещё раз." :
+        `Could not fetch issues${filter}. Make sure this chat is linked with /connect.`,
       { messageThreadId },
     );
   }
@@ -332,7 +338,8 @@ async function handleAgents(
       ctx,
       token,
       chatId,
-      "Could not fetch agents. Make sure this chat is linked with /connect.",
+      token === "private-chat" ? "Не удалось получить список агентов. Попробуй /agents ещё раз." :
+        "Could not fetch agents. Make sure this chat is linked with /connect.",
       { messageThreadId },
     );
   }

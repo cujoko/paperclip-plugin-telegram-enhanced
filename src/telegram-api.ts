@@ -1,5 +1,6 @@
 import type { PluginContext } from "@paperclipai/plugin-sdk";
 import { METRIC_NAMES } from "./constants.js";
+import { countTelegramEvent } from "./telegram-metrics.js";
 
 const TELEGRAM_API = "https://api.telegram.org";
 
@@ -110,15 +111,15 @@ async function sendMessageChunk(
         ctx.logger.error(`Telegram sendMessage failed: ${data.description ?? "unknown error"}`, {
           error: data.description,
         });
-        await ctx.metrics.write(METRIC_NAMES.failed, 1);
+        countTelegramEvent(ctx, METRIC_NAMES.failed);
         return { messageId: null, errorDescription: data.description };
       }
 
-      await ctx.metrics.write(METRIC_NAMES.sent, 1);
+      countTelegramEvent(ctx, METRIC_NAMES.sent);
       return { messageId: data.result?.message_id ?? null };
     } catch (err) {
       ctx.logger.error(`Telegram API error: ${String(err)}`, { error: String(err) });
-      await ctx.metrics.write(METRIC_NAMES.failed, 1);
+      countTelegramEvent(ctx, METRIC_NAMES.failed);
       return { messageId: null, errorDescription: String(err) };
     }
   }
@@ -236,15 +237,15 @@ export async function sendDocumentWithResult(
         ctx.logger.error(`Telegram document send failed: ${data.description ?? "unknown error"}`, {
           error: data.description,
         });
-        await ctx.metrics.write(METRIC_NAMES.failed, 1);
+        countTelegramEvent(ctx, METRIC_NAMES.failed);
         return { messageId: null, errorDescription: data.description };
       }
 
-      await ctx.metrics.write(METRIC_NAMES.sent, 1);
+      countTelegramEvent(ctx, METRIC_NAMES.sent);
       return { messageId: data.result?.message_id ?? null };
     } catch (err) {
       ctx.logger.error(`Telegram document API error: ${String(err)}`, { error: String(err) });
-      await ctx.metrics.write(METRIC_NAMES.failed, 1);
+      countTelegramEvent(ctx, METRIC_NAMES.failed);
       return { messageId: null, errorDescription: String(err) };
     }
   }
