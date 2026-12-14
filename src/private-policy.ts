@@ -23,6 +23,7 @@ export const alias = "private-chat";
 export const activity = {
   polls: 0, lastPoll: 0, pollStatus: 0, callbacks: 0, replies: 0,
   failure: "", lastStage: "", board: "", prompt: false,
+  questionScans: 0, lastScan: 0, scanPending: 0, scanSkipped: 0, scanErrors: 0,
 };
 const origin = "https://api.telegram.org";
 const privateMethods = new Set(["sendMessage", "sendDocument", "editMessageText", "getChat", "sendChatAction"]);

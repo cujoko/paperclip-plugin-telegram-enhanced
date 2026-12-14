@@ -68,26 +68,70 @@ export async function submit(board:Board,request:Request):Promise<Outcome>{
   return result.id===id&&result.status==="answered"&&result.resolvedByUserId===owner?"answered":"unavailable";
 }
 
+type PendingRef = {issueId: string; id: string};
+type ListRequest = {pending: true; company: string; owner: string};
+
+// Only return references. The plugin rechecks the full question via its SDK
+// immediately before delivery, and the helper rechecks again before writing.
+export async function listPending(board: Board): Promise<PendingRef[]> {
+  const {company} = board.targets;
+  if (!uuid.test(company) || !board.owner) throw Error("Invalid Board pairing");
+  const refs = new Map<string, PendingRef>();
+  const cursors = new Set<string>();
+  let cursor = "";
+  do {
+    if (cursors.has(cursor)) throw Error("Repeated attention cursor");
+    cursors.add(cursor);
+    const feed = await board.api("/companies/" + company + "/attention?view=mine&limit=100"
+      + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
+    if (feed.companyId !== company || !Array.isArray(feed.items)) throw Error("Invalid attention feed");
+    for (const item of feed.items) {
+      const {subject, relatedIssue, resolverAudience} = item;
+      if (item.companyId !== company || item.sourceKind !== "issue_thread_interaction" ||
+          subject?.kind !== "interaction" || subject.status !== "pending" ||
+          item.detail?.kind !== "questions" || resolverAudience?.addresseeUserId !== board.owner ||
+          resolverAudience.addresseeAgentId || item.archivedAt || item.dismissal ||
+          Date.parse(item.snoozedUntil) > Date.now() ||
+          !uuid.test(subject.id) || !uuid.test(relatedIssue?.id)) continue;
+      refs.set(subject.id, {id: subject.id, issueId: relatedIssue.id});
+    }
+    cursor = feed.nextCursor ?? "";
+    if (typeof cursor !== "string") throw Error("Invalid attention cursor");
+  } while (cursor);
+  return [...refs.values()];
+}
+
 const entry=fileURLToPath(import.meta.url);
-export function useBoard(request:Request|{check:true;company:string;owner:string}):Promise<Outcome>{
+function callHelper(request:Request|ListRequest|{check:true;company:string;owner:string}):Promise<string>{
   return new Promise(done=>{
     const child=execFile(process.execPath,[entry,"--local-board"],{
-      windowsHide:true,timeout:48000,maxBuffer:1024,encoding:"utf8",
+      windowsHide:true,timeout:48000,maxBuffer:"pending" in request?1024*1024:1024,encoding:"utf8",
       env:{SystemRoot:"C:\\Windows",windir:"C:\\Windows",SystemDrive:"C:",PATH:"C:\\Windows\\System32"}
     },(err,out)=>{
-      const result=out.trim() as Outcome;
-      done(!err&&["answered","closed","denied","connected"].includes(result)?result:"unavailable");
+      done(err?"unavailable":out.trim());
     });
     child.stdin?.on("error",()=>{});
     child.stdin?.end(JSON.stringify(request));
   });
+}
+export async function useBoard(request:Request|{check:true;company:string;owner:string}):Promise<Outcome>{
+  const result=await callHelper(request) as Outcome;
+  return ["answered","closed","denied","connected"].includes(result)?result:"unavailable";
+}
+
+export async function pendingQuestions(company:string,owner:string):Promise<PendingRef[]>{
+  const output=await callHelper({pending:true,company,owner});
+  const refs=output.startsWith("[")?JSON.parse(output):null;
+  if(!Array.isArray(refs)||!refs.every(r=>uuid.test(r?.id)&&uuid.test(r?.issueId)))
+    throw Error("Question list unavailable");
+  return refs;
 }
 export function answerCard(card:QuestionCard, answers:InteractionAnswer[]):Promise<Outcome>{
   if(card.kind!=="ask_user_questions"||!card.ownerUserId||!card.boardDigest)return Promise.resolve("denied");
   return useBoard({company:card.companyId,owner:card.ownerUserId,issueId:card.issueId,
     id:card.interactionId,digest:card.boardDigest,answers});
 }
-async function run():Promise<Outcome>{
+async function run():Promise<string>{
   let input="";
   process.stdin.setEncoding("utf8");
   for await(const part of process.stdin){ input+=part; if(input.length>300000)return "denied"; }
@@ -96,6 +140,7 @@ async function run():Promise<Outcome>{
   if(req.owner!==board.owner||req.company!==board.targets.company)return "denied";
   const identity=await board.api("/cli-auth/me");
   if(identity.userId!==board.owner||!identity.companyIds.includes(board.targets.company))return "denied";
+  if(req.pending===true)return JSON.stringify(await listPending(board));
   return req.check===true?"connected":submit(board,req);
 }
 if(process.argv[2]==="--local-board"&&resolve(process.argv[1])===entry){

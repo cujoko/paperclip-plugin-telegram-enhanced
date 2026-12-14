@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { localCard,localUpdate } from "./local-questions.js";
+import { pendingQuestions } from "./local-board.js";
 import {settings as privateSettings, activity} from "./private-policy.js";
 import {
   definePlugin,
@@ -1491,6 +1492,7 @@ export const plugin = definePlugin({
       if(token==="private-chat"&&companyId){
         const {resumeIssue,company}=privateSettings();
         if(resumeIssue&&companyId===company)await deliverPendingInteractions(company, resumeIssue);
+        if(companyId===company)await recoverQuestions();
       }
       ctx.logger.info("Telegram plugin config applied", {
         companyId,
@@ -2277,6 +2279,53 @@ export const plugin = definePlugin({
       }
     }
 
+    // Both triggers share the event handler's in-flight and durable delivery guards.
+    let activeScan: Promise<void> | undefined;
+    function recoverQuestions(): Promise<void> {
+      if (token !== "private-chat") return Promise.resolve();
+      activeScan ??= scanQuestions().finally(() => { activeScan = undefined; });
+      return activeScan;
+    }
+
+    async function scanQuestions(): Promise<void> {
+      let errors = 0, skipped = 0, pending = 0;
+      try {
+        const {company} = privateSettings();
+        const cfg = configFor(company);
+        const owner = cfg.telegramActorMappings?.[cfg.defaultChatId];
+        if (!owner || cfg.userChatMappings?.[owner] !== cfg.defaultChatId) throw Error("Unpaired owner");
+        const refs = await pendingQuestions(company, owner);
+        pending = refs.length;
+        const groups = new Map<string, Set<string>>();
+        for (const {issueId, id} of refs) {
+          if (await ctx.state.get(deliveredKey(id))) { skipped++; continue; }
+          const ids = groups.get(issueId) ?? new Set<string>();
+          ids.add(id);
+          groups.set(issueId, ids);
+        }
+        for (const [issueId, ids] of groups) {
+          try {
+            const rows = await ctx.issues.listInteractions(issueId, company) as unknown as Record<string, unknown>[];
+            for (const row of rows) {
+              if (!ids.has(String(row.id)) || row.issueId !== issueId || row.companyId !== company ||
+                  row.status !== "pending" || row.kind !== "ask_user_questions" ||
+                  row.addresseeUserId !== owner || row.addresseeAgentId || !row.createdByAgentId) continue;
+              try {
+                await deliverInteraction(company, row);
+                if (!deliveringInteractions.has(String(row.id)) && !await ctx.state.get(deliveredKey(String(row.id)))) errors++;
+              } catch { errors++; }
+            }
+          } catch { errors++; }
+        }
+      } catch { errors++; }
+      activity.questionScans++;
+      activity.lastScan = Date.now();
+      activity.scanPending = pending;
+      activity.scanSkipped = skipped;
+      activity.scanErrors = errors;
+      if (errors) ctx.logger.warn("Telegram question recovery incomplete; will retry on next sync", {errors});
+    }
+
     const syncDeps = (): CardFlowDeps => ({ ctx, token, baseUrl });
 
     const onRunEnded = async (event: PluginEvent) => {
@@ -2300,6 +2349,7 @@ export const plugin = definePlugin({
 
     ctx.jobs.register("sync-question-cards", async () => {
       if (!token) return;
+      await recoverQuestions();
       await syncCards(syncDeps(), {
         reminder: (card) => {
           const c = configFor(card.companyId);

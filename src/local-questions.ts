@@ -7,7 +7,9 @@ import { alias, activity } from "./private-policy.js";
 import { fingerprint } from "./local-board.js";
 
 const sensitive=/парол|token|токен|секрет|secret|ключ|bearer|password|https?:|[a-z0-9_-]{30,}/i;
-const decision=/согласов|одобри|подтвер|разреш|доступ|найм|нанять|удал|релиз|депло|продак|боев|публика|оплат|плат[её]ж|расход|покуп|бюджет|слиян|мерж|пуш|коммит|перезапис|approve|confirm|grant|access|deploy|production|\bprod\b|release|merge|delete|destroy|drop|push|commit|publish|payment|hire|sudo|shutdown|перезагру|останов|отключ/iu;
+// "Остановиться" can describe a boundary on the work. Keep "остановить"
+// and "остановка" gated, along with all the other high-impact terms.
+const decision=/согласов|одобри|подтвер|разреш|доступ|найм|нанять|удал|релиз|депло|продак|боев|публика|оплат|плат[её]ж|расход|покуп|бюджет|слиян|мерж|пуш|коммит|перезапис|approve|confirm|grant|access|deploy|production|\bprod\b|release|merge|delete|destroy|drop|push|commit|publish|payment|hire|sudo|shutdown|перезагру|останов(?!иться(?:[^а-яё]|$))|отключ/iu;
 
 export function localCard(card: QuestionCard,t:Record<string,unknown>,owner:string|undefined,portal:string){
   const code=card.context.issueIdentifier;
