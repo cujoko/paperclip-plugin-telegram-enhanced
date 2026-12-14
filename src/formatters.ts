@@ -36,7 +36,7 @@ export const DEFAULT_TEXT_SNIPPET_LIMIT = 3500;
 export type IssueLinksOpts = { baseUrl?: string; issuePrefix?: string; textSnippetLimit?: number };
 
 function isExternalUrl(url?: string): boolean {
-  return !!url && url.startsWith("https://");
+  return !!url && (url.startsWith("https://") || /^http:\/\/(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)[\d.]+(?::\d+)?$/.test(url));
 }
 
 function issueUrl(identifier: string, opts?: IssueLinksOpts): string | null {

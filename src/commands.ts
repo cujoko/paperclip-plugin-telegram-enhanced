@@ -189,7 +189,7 @@ async function handleStatus(
   try {
     const companyId = resolvedCompanyId ?? await resolveCompanyId(ctx, chatId);
     const agents = await ctx.agents.list({ companyId });
-    const activeAgents = agents.filter((a: Agent) => a.status === "active");
+    const activeAgents = agents.filter((a: Agent) => ["active","running"].includes(a.status));
     const issues = await ctx.issues.list({ companyId, limit: 10 });
     const doneIssues = issues.filter((i: Issue) => i.status === "done");
 
@@ -198,7 +198,7 @@ async function handleStatus(
       "",
       `${escapeMarkdownV2("🤖")} Active agents: *${activeAgents.length}*/${escapeMarkdownV2(String(agents.length))}`,
       `${escapeMarkdownV2("📋")} Recent issues: *${escapeMarkdownV2(String(issues.length))}* \\(${escapeMarkdownV2(String(doneIssues.length))} done\\)`,
-      boardApiToken
+      token==="private-chat" ? "Board — ответы на вопросы в Telegram" : boardApiToken
         ? `${escapeMarkdownV2("🔑")} Board access: connected`
         : `${escapeMarkdownV2("⚠️")} *Board access: not configured* \\- question/confirmation cards cannot be answered from Telegram until a board API token is set`,
     ];
@@ -206,7 +206,7 @@ async function handleStatus(
     if (notificationFlags) {
       lines.push(formatNotificationFlags(notificationFlags));
     }
-    lines.push(formatReplyAttribution(await probeReplyAttribution(ctx, companyId)));
+    if(token!=="private-chat")lines.push(formatReplyAttribution(await probeReplyAttribution(ctx, companyId)));
 
     const inlineKeyboard = isExternalUrl(publicUrl)
       ? [[{ text: "Open Dashboard ↗", url: publicUrl! }]]

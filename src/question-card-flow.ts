@@ -8,6 +8,7 @@ import type { PluginContext } from "@paperclipai/plugin-sdk";
 import { answerCallbackQuery, editMessage, escapeMarkdownV2, sendMessage } from "./telegram-api.js";
 import { isAlreadyResolvedInteractionError, respondInteraction } from "./interactions-api.js";
 import { paperclipHttp } from "./paperclip-api.js";
+import { answerCard } from "./local-board.js";
 import { evaluateDecisionActor } from "./decision-routing.js";
 import {
   applyTextAnswer,
@@ -74,6 +75,10 @@ export async function closeCard(
     { parseMode: "MarkdownV2" },
   );
   await removeOpenCard(deps.ctx, ref);
+  if(deps.token==="private-chat" && card.boardDigest){
+    delete card.boardDigest;
+    await saveCard(deps.ctx,ref,{...card,selections:{},texts:{}});
+  }
   const awaiting = await getAwaitingText(deps.ctx, ref.chatId);
   if (awaiting?.messageId === ref.messageId) await setAwaitingText(deps.ctx, ref.chatId, null);
 }
@@ -91,6 +96,19 @@ async function settle(
     | { action: "accept" }
     | { action: "reject"; reason?: string },
 ): Promise<SendResult> {
+  if (deps.token==="private-chat") {
+    if(decision.action!=="respond")return {ok:false,message:"Согласование доступно только в Paperclip."};
+    const outcome=await answerCard(card, decision.answers);
+    if(outcome==="answered"){
+      await closeCard(deps,ref,card,"answered",{byWhom:actor,answers:decision.answers});
+      return {ok:true};
+    }
+    if(outcome==="closed") {
+      await syncCards(deps,{issueId:card.issueId});
+      return {ok:false,message:"Вопрос уже закрыт."};
+    }
+    return {ok:false,message:outcome==="denied"?"Проверь вопрос и варианты в Paperclip.":"Не удалось подтвердить ответ. Проверь задачу в Paperclip."};
+  }
   const boardApiToken = deps.boardApiToken ?? (await deps.resolveBoardToken?.(card.companyId));
   if (!boardApiToken) {
     return { ok: false, message: "Board access is not configured - connect it in the plugin settings." };
@@ -194,7 +212,7 @@ export async function handleCardCallback(
   await rerender(deps, ref, card);
   if (toggled.kind === "needs_text") {
     await setAwaitingText(ctx, ref.chatId, { messageId: ref.messageId, questionId: toggled.questionId });
-    await answerCallbackQuery(ctx, token, query.id, "Type your answer as a reply to this message");
+    await answerCallbackQuery(ctx, token, query.id, token==="private-chat"?"Ответь текстом на сообщение с вопросом":"Type your answer as a reply to this message");
   } else {
     await answerCallbackQuery(ctx, token, query.id, "Selected");
   }
@@ -238,7 +256,7 @@ export async function handleCardText(
     return true;
   }
 
-  const legacy = parseLegacyAnswerSyntax(card, text);
+  const legacy = token==="private-chat" ? [] : parseLegacyAnswerSyntax(card, text);
   if (legacy.length > 0) {
     const result = await settle(deps, ref, card, actor, { action: "respond", answers: legacy });
     if (!result.ok) await reply(result.message);
@@ -313,7 +331,7 @@ export async function syncCards(deps: CardFlowDeps, opts: SyncOptions = {}): Pro
     const status = typeof interaction?.status === "string" ? interaction.status : "cancelled";
     if (status !== "pending") {
       const result = (interaction?.result ?? {}) as { answers?: InteractionAnswer[]; reason?: string };
-      await closeCard(deps, ref, card, status, {
+      await closeCard(deps, ref, card, status, token==="private-chat"?{}:{
         ...(Array.isArray(result.answers) && result.answers.length > 0 ? { answers: result.answers } : {}),
         ...(typeof result.reason === "string" && result.reason ? { reason: result.reason } : {}),
       });

@@ -1,6 +1,7 @@
 {
-  "name": "@odience-network/paperclip-plugin-telegram-enhanced",
-  "version": "0.5.2",
+  "name": "paperclip-telegram-private",
+  "version": "0.5.2-private.1",
+  "private": true,
   "type": "module",
   "description": "Enhanced bidirectional Telegram integration for Paperclip: push notifications, bot commands, escalation, multi-agent sessions (native + ACP), media pipeline, custom workflow commands, and proactive suggestion watches. Maintained by Odience Network; enhanced fork of mvanhorn/paperclip-plugin-telegram.",
   "keywords": [
@@ -23,7 +24,7 @@
   "main": "./dist/index.js",
   "paperclipPlugin": {
     "manifest": "./dist/manifest.js",
-    "worker": "./dist/worker.js"
+    "worker": "./dist/private-worker.js"
   },
   "scripts": {
     "build": "tsc && node scripts/build-ui.mjs",

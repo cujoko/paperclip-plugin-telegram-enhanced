@@ -1,4 +1,11 @@
-# Telegram Bot for Paperclip — Notifications, Approvals & Multi-Agent Chat Ops
+# Telegram Enhanced for Paperclip · Private Chat
+
+This Windows fork pairs a single private Telegram chat with one Paperclip user.
+It supports answering agent questions through a local Board helper.
+Approvals stay in Paperclip. Read [setup and limitations](PRIVATE-CHAT.md) before installing.
+The npm package and feature list below describe the **upstream** project.
+
+## Upstream README
 
 [![npm](https://img.shields.io/npm/v/@odience-network/paperclip-plugin-telegram-enhanced)](https://www.npmjs.com/package/@odience-network/paperclip-plugin-telegram-enhanced)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)

@@ -411,17 +411,7 @@ async function executeStep(
     }
 
     case "http_request": {
-      const url = interpolate(step.url);
-      const body = step.body ? interpolate(step.body) : undefined;
-      const res = await ctx.http.fetch(url, {
-        method: step.method,
-        headers: step.headers ? Object.fromEntries(
-          Object.entries(step.headers).map(([k, v]) => [k, interpolate(v)]),
-        ) : undefined,
-        body,
-      });
-      const data = await res.text();
-      return data;
+      throw new Error("Custom HTTP steps are disabled in private mode");
     }
 
     case "send_message": {

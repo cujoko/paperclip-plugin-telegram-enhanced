@@ -58,6 +58,8 @@ export type QuestionCard = {
   submitLabel?: string;
   /** Owner guard, see decision-routing.ts. */
   ownerUserId?: string;
+  /** Fingerprint of the original question presented to the paired user. */
+  boardDigest?: string;
   /** Pre-rendered issue links, so handlers outside the delivery scope can re-render. */
   links?: RenderLinks;
   chatId?: string;
@@ -495,7 +497,8 @@ function renderCardPass(card: QuestionCard, links: RenderLinks, compact: boolean
     if (!isOneTap(card)) {
       keyboard.push([{ text: `📨 ${card.submitLabel ?? "Send"}`, callback_data: `${CALLBACK_PREFIX}:s` }]);
     }
-    lines.push("", `_${esc("Tap an option or reply to this message with your own answer.")}_`);
+    const hint = card.boardDigest ? "Выбери вариант или ответь текстом на это сообщение." : "Tap an option or reply to this message with your own answer.";
+    lines.push("", `_${esc(hint)}_`);
   }
 
   if (links.issueButton) keyboard.push([links.issueButton]);

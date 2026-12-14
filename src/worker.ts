@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { localCard,localUpdate } from "./local-questions.js";
+import {settings as privateSettings} from "./private-policy.js";
 import {
   definePlugin,
   runWorker,
@@ -219,7 +221,8 @@ export type TelegramUpdate = {
     from: { id: number; username?: string; first_name?: string };
     message?: {
       message_id: number;
-      chat: { id: number };
+      chat: { id: number; type?: string };
+      from?: { is_bot?: boolean };
       text?: string;
     };
     data?: string;
@@ -2118,7 +2121,8 @@ export const plugin = definePlugin({
         issueAssigneeUserId:
           (issue as unknown as { assigneeUserId?: string | null } | null)?.assigneeUserId ?? null,
       });
-      const targetUserId = target?.userId ?? null;
+      const targetUserId = token==="private-chat" && typeof interaction.addresseeUserId==="string"
+        ? interaction.addresseeUserId : target?.userId ?? null;
       const eventConfig = configFor(companyId);
       const { ownerUserId, targetChatId, needsSetupNotice } =
         resolveInteractionRouting(targetUserId, eventConfig.userChatMappings);
@@ -2161,7 +2165,13 @@ export const plugin = definePlugin({
         issueButton: issueButton(card.context.issueIdentifier, linksOpts),
       };
       if (ownerUserId) card.ownerUserId = ownerUserId;
-      const rendered = renderCard(card, card.links);
+      let rendered = renderCard(card, card.links);
+      if(token==="private-chat"){
+        const code=card.context.issueIdentifier;
+        const {publicUrl,issuePrefix,company}=privateSettings();
+        if(companyId!==company||!code.startsWith(issuePrefix+"-")||! /^[A-Z0-9]+-[1-9]\d*$/.test(code)||!/^[a-f0-9-]{36}$/i.test(interactionId))return;
+        rendered=localCard(card,interaction,eventConfig.telegramActorMappings?.[eventConfig.defaultChatId],publicUrl+"/"+issuePrefix);
+      }
 
       const event = {
         eventId: `interaction:${interactionId}`,
@@ -2191,6 +2201,10 @@ export const plugin = definePlugin({
       );
       if (!delivered) return;
 
+      if(token==="private-chat"&&!card.boardDigest){
+        await ctx.state.set(deliveredKey(interactionId),{at:Date.now(),notice:true});
+        return;
+      }
       const ref = { chatId: delivered.chatId, messageId: delivered.messageId };
       card.chatId = ref.chatId;
       card.messageId = ref.messageId;
@@ -2813,6 +2827,28 @@ export async function handleUpdate(
     return;
   }
 
+  if(token==="private-chat"){
+    const message=update.message;
+    const source=update.callback_query?.message??message;
+    if(!source||source.chat.type!=="private")return;
+    const chat=String(source.chat.id);
+    if(update.callback_query||message?.reply_to_message){
+      const cid=await resolveCompanyIdOrNull(ctx,chat);
+      const owner=config.telegramActorMappings?.[chat];
+      if(cid&&owner)await localUpdate(ctx,update,chat,cid,owner);
+      return;
+    }
+    if(!message?.text)return;
+    const cmd=/^\/(status|issues|agents)(?:@\w+)?(?:\s+(.*))?$/i.exec(message.text.trim());
+    if(!cmd){
+      await sendMessage(ctx,token,chat,"/status — состояние Paperclip\n/issues — задачи\n/agents — агенты\n\nВыбери вариант кнопкой. Для своего ответа ответь текстом на карточку вопроса. Согласования остаются в Paperclip.");
+      return;
+    }
+    const cid=await resolveCompanyIdOrNull(ctx,chat);
+    if(!cid)return;
+    await handleCommand(ctx,token,chat,cmd[1].toLowerCase(),cmd[2]??"",undefined,baseUrl,publicUrl,cid,undefined,undefined,undefined,notificationFlagsOf(configFor(cid)));
+    return;
+  }
   if (update.callback_query) {
     const companyId = await resolveCallbackCompanyId(ctx, update.callback_query);
     // This company's own board token / CF Access / actor mappings (ODIAA-2700)

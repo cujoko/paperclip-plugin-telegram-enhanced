@@ -302,7 +302,7 @@ async function postTelegramDocument(
   ctx.logger.warn("Telegram document proxy upload failed, retrying with native fetch", {
     error: data.description,
   });
-  const direct = await fetch(url, {
+  const direct = await ctx.http.fetch(url, {
     method: "POST",
     body: buildDocumentFormData(chatId, markdownContent, options),
   });

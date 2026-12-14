@@ -5,63 +5,32 @@ const manifest: PaperclipPluginManifestV1 = {
   id: PLUGIN_ID,
   apiVersion: 1,
   version: PLUGIN_VERSION,
-  displayName: "Telegram Bot",
+  displayName: "Telegram Enhanced · Private Chat",
   description:
-    "Bidirectional Telegram integration: push notifications, bot commands, escalation to humans, multi-agent sessions (native + ACP), media pipeline with transcription, custom workflow commands, and proactive suggestion watches.",
+    "Уведомления и ответы на вопросы в личном чате. Согласования остаются в Paperclip.",
   author: "Odience Network",
   categories: ["connector", "automation"],
   capabilities: [
     "companies.read",
     "projects.read",
     "issues.read",
-    "issues.create",
-    "issues.update",
     "issue.comments.read",
-    "issue.comments.create",
     // Question cards: find agent questions when a run ends (hosts do not emit
     // an interaction event to plugins) and notice when they are settled.
     "issue.interactions.read",
-    // Post an inbound Telegram reply as the board member who wrote it, so it is
-    // a real comment instead of a system message the assignee never sees
-    // (ODIAA-1927). The host re-verifies the user is an active human member.
-    "issue.comments.create_human_attributed",
-    // Identify that board member: a single-human company needs no mapping table.
-    "access.members.read",
-    // Wake the assignee when such a reply reopens a finished task — the host's
-    // comment-relay wake deliberately skips done/cancelled issues.
-    "issues.wakeup",
     "agents.read",
-    "agents.invoke",
-    "agent.sessions.create",
-    "agent.sessions.list",
-    "agent.sessions.send",
-    "agent.sessions.close",
     "agent.tools.register",
     "events.subscribe",
     "events.emit",
     "plugin.state.read",
     "plugin.state.write",
     "http.outbound",
-    "secrets.read-ref",
     "activity.log.write",
     "metrics.write",
     "jobs.schedule",
-    "instance.settings.register",
-    "ui.page.register",
   ],
   entrypoints: {
-    worker: "./dist/worker.js",
-    ui: "./dist/ui",
-  },
-  ui: {
-    slots: [
-      {
-        type: "settingsPage",
-        id: "telegram-settings",
-        displayName: "Telegram Settings",
-        exportName: "TelegramSettingsPage",
-      },
-    ],
+    worker: "./dist/private-worker.js",
   },
   jobs: [
     {
