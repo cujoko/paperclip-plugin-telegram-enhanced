@@ -643,7 +643,7 @@ function awaitingKey(chatId: string): string {
 export async function setAwaitingText(
   ctx: PluginContext,
   chatId: string,
-  value: { messageId: number; questionId: string } | null,
+  value: { messageId: number; questionId: string; promptId?: number; sentAt?: number } | null,
 ): Promise<void> {
   await ctx.state.set(instanceScope(awaitingKey(chatId)), value ?? { messageId: 0, questionId: "" });
 }
@@ -651,7 +651,7 @@ export async function setAwaitingText(
 export async function getAwaitingText(
   ctx: PluginContext,
   chatId: string,
-): Promise<{ messageId: number; questionId: string } | null> {
+): Promise<{ messageId: number; questionId: string; promptId?: number; sentAt?: number } | null> {
   const value = (await ctx.state.get(instanceScope(awaitingKey(chatId)))) as
     | { messageId: number; questionId: string }
     | null;

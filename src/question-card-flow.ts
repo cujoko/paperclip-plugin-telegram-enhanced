@@ -9,6 +9,7 @@ import { answerCallbackQuery, editMessage, escapeMarkdownV2, sendMessage } from 
 import { isAlreadyResolvedInteractionError, respondInteraction } from "./interactions-api.js";
 import { paperclipHttp } from "./paperclip-api.js";
 import { answerCard } from "./local-board.js";
+import { activity } from "./private-policy.js";
 import { evaluateDecisionActor } from "./decision-routing.js";
 import {
   applyTextAnswer,
@@ -98,7 +99,9 @@ async function settle(
 ): Promise<SendResult> {
   if (deps.token==="private-chat") {
     if(decision.action!=="respond")return {ok:false,message:"Согласование доступно только в Paperclip."};
+    activity.lastStage="board";
     const outcome=await answerCard(card, decision.answers);
+    activity.board=outcome;
     if(outcome==="answered"){
       await closeCard(deps,ref,card,"answered",{byWhom:actor,answers:decision.answers});
       return {ok:true};
@@ -188,13 +191,18 @@ export async function handleCardCallback(
     return true;
   }
 
+  const submitAnswers=async()=>{
+    if(token==="private-chat")await answerCallbackQuery(ctx,token,query.id,"Отправляю ответ…");
+    const result = await settle(deps, ref, card, actor, { action: "respond", answers: buildAnswers(card) });
+    if(token!=="private-chat")await answerCallbackQuery(ctx, token, query.id, result.ok ? "Sent" : result.message);
+    else if(!result.ok)await sendMessage(ctx,token,ref.chatId,result.message,{replyToMessageId:ref.messageId});
+  };
   if (cb.type === "submit") {
     if (!isComplete(card)) {
       await answerCallbackQuery(ctx, token, query.id, missingText(card));
       return true;
     }
-    const result = await settle(deps, ref, card, actor, { action: "respond", answers: buildAnswers(card) });
-    await answerCallbackQuery(ctx, token, query.id, result.ok ? "Sent" : result.message);
+    await submitAnswers();
     return true;
   }
 
@@ -204,8 +212,23 @@ export async function handleCardCallback(
     return true;
   }
   if (toggled.kind === "updated" && toggled.submit) {
-    const result = await settle(deps, ref, card, actor, { action: "respond", answers: buildAnswers(card) });
-    await answerCallbackQuery(ctx, token, query.id, result.ok ? "Sent" : result.message);
+    await submitAnswers();
+    return true;
+  }
+  if(token==="private-chat"&&toggled.kind==="needs_text"){
+    activity.lastStage="prompt";
+    const prior=await getAwaitingText(ctx,ref.chatId);
+    if(prior?.messageId===ref.messageId&&prior.questionId===toggled.questionId&&prior.promptId&&Date.now()-(prior.sentAt??0)<15000){
+      await answerCallbackQuery(ctx,token,query.id,"Ответь на приглашение в чате");
+      return true;
+    }
+    await answerCallbackQuery(ctx,token,query.id,"Введи свой ответ");
+    await saveCard(ctx,ref,card);
+    const sent=await sendMessage(ctx,token,ref.chatId,"Напиши свой вариант в ответ на это сообщение.",{
+      replyToMessageId:ref.messageId,replyPlaceholder:"Свой ответ"
+    });
+    activity.prompt=!!sent;
+    await setAwaitingText(ctx,ref.chatId,{messageId:ref.messageId,questionId:toggled.questionId,promptId:sent??undefined,sentAt:Date.now()});
     return true;
   }
   await saveCard(ctx, ref, card);

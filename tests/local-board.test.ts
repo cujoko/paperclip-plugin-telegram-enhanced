@@ -1,7 +1,7 @@
 import { test, expect, vi } from "vitest";
 import { submit, fingerprint, answerCard } from "../src/local-board.js";
 import { localCard } from "../src/local-questions.js";
-import { alias, privateTelegram } from "../src/private-policy.js";
+import { alias, privateTelegram, pairState } from "../src/private-policy.js";
 import { cardFromInteraction, saveCard } from "../src/question-cards.js";
 import { handleUpdate } from "../src/worker.js";
 
@@ -101,12 +101,24 @@ test("a private tap submits once, a foreign tap and approval never submit",async
 test("custom answer requires an explicit reply from the paired private chat",async()=>{
   const {tap,reply,messages}=await setup();
   await tap("qc:o:0:1");
+  await tap("qc:o:0:1");
+  expect(messages.filter(m=>m.reply_markup?.force_reply)).toHaveLength(1);
   await reply("Синий",{forward_origin:{}});
   await reply("секрет");
   await reply("Синий",{chat:{id:+chat,type:"group"}});
   await reply("Синий",{reply_to_message:undefined});
   expect(answerCard).not.toHaveBeenCalled();
-  expect(JSON.stringify(messages)).toContain("qc:o:0:0");
-  await reply("Синий");
+  expect(messages.some(m=>m.reply_markup?.force_reply===true)).toBe(true);
+  await reply("Синий",{reply_to_message:{message_id:99,from:{is_bot:true}}});
   expect(vi.mocked(answerCard).mock.calls[0][1]).toEqual([{questionId:q.id,optionIds:["custom"],otherText:"Синий"}]);
+});
+
+test("bot-specific company state separates update offsets and identical message IDs",()=>{
+  const first=pairState(company,"101",chat), second=pairState(company,"202",chat);
+  for(const stateKey of ["telegram-last-update-id","qcard_50001_8","question_cards_open_v1"]){
+    const key={scopeKind:"instance" as const,stateKey};
+    expect(first(key)).toMatchObject({scopeKind:"company",scopeId:company,stateKey});
+    expect(first(key).namespace).not.toEqual(second(key).namespace);
+  }
+  expect(()=>first({scopeKind:"company",scopeId:"other",stateKey:"x"})).toThrow();
 });

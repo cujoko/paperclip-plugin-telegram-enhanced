@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { localCard,localUpdate } from "./local-questions.js";
-import {settings as privateSettings} from "./private-policy.js";
+import {settings as privateSettings, activity} from "./private-policy.js";
 import {
   definePlugin,
   runWorker,
@@ -1488,6 +1488,10 @@ export const plugin = definePlugin({
       }
       ensureBotCommands();
 
+      if(token==="private-chat"&&companyId){
+        const {resumeIssue,company}=privateSettings();
+        if(resumeIssue&&companyId===company)await deliverPendingInteractions(company, resumeIssue);
+      }
       ctx.logger.info("Telegram plugin config applied", {
         companyId,
         hasToken: Boolean(token),
@@ -1523,6 +1527,7 @@ export const plugin = definePlugin({
 
     // --- Long polling for inbound messages ---
     let pollingActive = true;
+    let failedUpdate=-1,attempts=0;
     let lastUpdateId = await getPersistedTelegramUpdateOffset(ctx);
 
     async function pollUpdates(): Promise<void> {
@@ -1544,12 +1549,42 @@ export const plugin = definePlugin({
             result?: TelegramUpdate[];
           };
 
+          if(token==="private-chat"){
+            activity.polls++;
+            activity.lastPoll=Date.now();
+            activity.pollStatus=res.status;
+          }
           if (data.ok && data.result) {
             lastUpdateId = await processTelegramUpdateBatch({
               updates: data.result,
               lastUpdateId,
-              handleUpdate: (update) =>
-                handleUpdate(ctx, token, config, update, baseUrl, publicUrl, undefined, configFor),
+              handleUpdate: async (update) => {
+                if(token==="private-chat"){
+                  activity.lastStage="received";
+                  if(update.callback_query)activity.callbacks++;
+                  if(update.message?.reply_to_message)activity.replies++;
+                }
+                try {
+                  await handleUpdate(ctx, token, config, update, baseUrl, publicUrl, undefined, configFor);
+                } catch(error) {
+                  if(token==="private-chat"){
+                    const category=String(error).match(/missing or unknown invocation scope|INVOCATION_SCOPE_DENIED|CAPABILITY_DENIED|permission denied|not allowed|timeout|TypeError|ReferenceError|scope mismatch|invalid params|not found|rate limit|worker unavailable/i)?.[0]??"error";
+                    activity.failure=activity.lastStage+" "+category;
+                    attempts=failedUpdate===update.update_id?attempts+1:1;
+                    failedUpdate=update.update_id;
+                    if(attempts>=3||activity.lastStage==="board"){
+                      if(isTelegramUpdateAllowed(config,update)){
+                        const src=update.callback_query?.message??update.message;
+                        if(src?.chat.type==="private"&&String(src.chat.id)===config.defaultChatId)
+                          await sendMessage(ctx,token,config.defaultChatId,"Не удалось подтвердить обработку. Проверь вопрос в Paperclip.").catch(()=>null);
+                      }
+                      return;
+                    }
+                    await new Promise(resolve=>setTimeout(resolve,1500*attempts));
+                  }
+                  throw error;
+                }
+              },
               persistOffset: (updateId) => persistTelegramUpdateOffset(ctx, updateId),
               logger: ctx.logger,
             });

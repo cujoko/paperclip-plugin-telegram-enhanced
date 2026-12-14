@@ -1,9 +1,9 @@
 import type { PluginContext } from "@paperclipai/plugin-sdk";
 import type { TelegramUpdate } from "./worker.js";
-import { loadCard, parseCardCallback, parseCardQuestions, renderCard, type QuestionCard } from "./question-cards.js";
+import { getAwaitingText, loadCard, parseCardCallback, parseCardQuestions, renderCard, type QuestionCard } from "./question-cards.js";
 import { handleCardCallback, handleCardText } from "./question-card-flow.js";
 import { answerCallbackQuery, escapeMarkdownV2, sendMessage } from "./telegram-api.js";
-import { alias } from "./private-policy.js";
+import { alias, activity } from "./private-policy.js";
 import { fingerprint } from "./local-board.js";
 
 const sensitive=/парол|token|токен|секрет|secret|ключ|bearer|password|https?:|[a-z0-9_-]{30,}/i;
@@ -38,13 +38,16 @@ export async function localUpdate(ctx:PluginContext,update:TelegramUpdate,chat:s
   const msg=update.message;
   const source=query?.message??msg?.reply_to_message;
   if(!source || (!query&&!msg?.text))return false;
-  const ref={chatId:chat,messageId:source.message_id};
+  activity.lastStage="lookup";
+  const awaiting=query?null:await getAwaitingText(ctx,chat);
+  const ref={chatId:chat,messageId:awaiting?.promptId===source.message_id?awaiting.messageId:source.message_id};
   const card=await loadCard(ctx,ref);
   const from=query?.from??msg?.from;
   const valid=String(from?.id)===chat&&String((query?.message??msg)?.chat.id)===chat&&
     source.from?.is_bot&&card?.kind==="ask_user_questions"&&card.boardDigest&&
     card.ownerUserId===owner&&card.companyId===company&&card.chatId===chat&&card.messageId===ref.messageId;
   if(!valid){
+    activity.lastStage="invalid";
     if(query)await answerCallbackQuery(ctx,alias,query.id,"Открой актуальный вопрос в Paperclip.");
     return true;
   }
@@ -55,7 +58,9 @@ export async function localUpdate(ctx:PluginContext,update:TelegramUpdate,chat:s
       await answerCallbackQuery(ctx,alias,query.id,"Согласования доступны только в Paperclip.");
       return true;
     }
+    activity.lastStage="callback";
     await handleCardCallback(deps,query,ref,cb);
+    activity.lastStage="handled";
     return true;
   }
   const text=msg!.text!.trim();
@@ -64,6 +69,8 @@ export async function localUpdate(ctx:PluginContext,update:TelegramUpdate,chat:s
     await sendMessage(ctx,alias,chat,"Текст не передан. Выбери вариант на карточке или открой задачу в Paperclip.");
     return true;
   }
+  activity.lastStage="reply";
   await handleCardText(deps,msg!,ref,text);
+  activity.lastStage="handled";
   return true;
 }

@@ -12,6 +12,7 @@ type InlineButton = {
 type InlineKeyboard = InlineButton[][];
 
 export type SendMessageOptions = {
+  replyPlaceholder?: string;
   parseMode?: "MarkdownV2" | "HTML";
   replyToMessageId?: number;
   messageThreadId?: number;
@@ -75,6 +76,8 @@ async function sendMessageChunk(
     body.reply_markup = {
       inline_keyboard: options.inlineKeyboard,
     };
+  } else if(options.replyPlaceholder) {
+    body.reply_markup={force_reply:true,input_field_placeholder:options.replyPlaceholder};
   }
 
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -159,6 +162,7 @@ export async function sendMessageWithResult(
       chunkOptions.replyToMessageId = previousMessageId;
     }
     if (isLast && options.inlineKeyboard) chunkOptions.inlineKeyboard = options.inlineKeyboard;
+    if (isLast && options.replyPlaceholder) chunkOptions.replyPlaceholder = options.replyPlaceholder;
 
     const result = await sendMessageChunk(ctx, token, chatId, chunks[i]!, chunkOptions);
     if (result.messageId == null) {

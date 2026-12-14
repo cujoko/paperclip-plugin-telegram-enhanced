@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isAbsolute } from "node:path";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 export function settings(){
   const file=fileURLToPath(new URL("../private-settings.json",import.meta.url));
@@ -12,15 +13,30 @@ export function settings(){
   if(!["https:","http:"].includes(url.protocol)||url.origin!==publicUrl||
     !/^[A-Z][A-Z0-9]{0,15}$/.test(issuePrefix)||!isAbsolute(bindingDir)||!isAbsolute(boardModule)||
     !/^[a-f0-9-]{36}$/i.test(company))throw Error("Invalid private settings");
-  return {company:String(company),publicUrl:String(publicUrl),issuePrefix:String(issuePrefix),
+  const resumeIssue=typeof data.resumeIssue==="string"&&/^[a-f0-9-]{36}$/i.test(data.resumeIssue)?data.resumeIssue:undefined;
+  return {company:String(company),publicUrl:String(publicUrl),issuePrefix:String(issuePrefix),resumeIssue,
+    importFromBot:String(data.importFromBot??""),
     bindingDir:String(bindingDir),boardModule:String(boardModule)};
 }
 export const alias = "private-chat";
+// Memory only. Never include chat IDs, message contents, configuration or raw errors.
+export const activity = {
+  polls: 0, lastPoll: 0, pollStatus: 0, callbacks: 0, replies: 0,
+  failure: "", lastStage: "", board: "", prompt: false,
+};
 const origin = "https://api.telegram.org";
 const privateMethods = new Set(["sendMessage", "sendDocument", "editMessageText", "getChat", "sendChatAction"]);
 const otherMethods = new Set(["getMe", "getUpdates", "setMyCommands", "answerCallbackQuery"]);
 export const readCommands = ["status", "agents", "issues", "help"];
 type Binding = { chat: string; token: string };
+export function pairState(company:string,botId:string,chat:string) {
+  const partition="telegram-"+createHash("sha256").update(botId+"/"+chat).digest("hex").slice(0,20);
+  return (key:Parameters<PluginContext["state"]["get"]>[0])=>{
+    if(key.scopeKind==="instance")return {...key,scopeKind:"company" as const,scopeId:company,namespace:partition};
+    if(key.scopeKind==="company"&&key.scopeId!==company)throw Error("Wrong company for paired bot");
+    return key;
+  };
+}
 export function readBinding(): Binding {
   const cmd = [
     "$ErrorActionPreference='Stop'",
