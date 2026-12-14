@@ -53,7 +53,7 @@ const privatePlugin=definePlugin({
         if(key!=="board-access.read")return host.data.register(key,handler);
         host.data.register(key,async()=>({
           configured:active&&!!owner&&await useBoard({check:true,company,owner})==="connected",
-          scope:"questions-only",source:"local",companyId:company
+          scope:"questions-only",readFailedRunIssueIds:true,source:"local",companyId:company
         }));
       }},
       actions:{register(key,handler){

@@ -2,6 +2,7 @@ import type { PluginContext, PluginEvent, Agent, Issue, Project } from "@papercl
 import { sendMessage, escapeMarkdownV2, sendChatAction } from "./telegram-api.js";
 import { METRIC_NAMES } from "./constants.js";
 import { countTelegramEvent } from "./telegram-metrics.js";
+import { failedRunIssues } from "./local-board.js";
 import { handleAcpCommand } from "./acp-bridge.js";
 import { buildPaperclipAuthHeaders, fetchPaperclipApi, type CfAccessHeaders } from "./paperclip-api.js";
 import { formatCompanyChoices, listCompaniesResilient, resolveCompanyInput } from "./company-directory.js";
@@ -118,6 +119,7 @@ export async function handleCommand(
   maxAgentsPerThread?: number,
   cfAccessHeaders?: CfAccessHeaders,
   notificationFlags?: NotificationFlags,
+  privateOwner?: string,
 ): Promise<void> {
   countTelegramEvent(ctx, METRIC_NAMES.commandsHandled);
 
@@ -141,7 +143,7 @@ export async function handleCommand(
       await handleIssues(ctx, token, chatId, args, messageThreadId, publicUrl || baseUrl, resolvedCompanyId);
       break;
     case "agents":
-      await handleAgents(ctx, token, chatId, messageThreadId, publicUrl, resolvedCompanyId);
+      await handleAgents(ctx, token, chatId, messageThreadId, publicUrl, resolvedCompanyId, privateOwner);
       break;
     case "approve":
       await handleApprove(ctx, token, chatId, args, messageThreadId, baseUrl, boardApiToken, cfAccessHeaders);
@@ -297,6 +299,43 @@ async function handleIssues(
   }
 }
 
+function describeFailure(agent: Agent): string {
+  // Never send the raw diagnostic to Telegram. It can contain credentials.
+  const reason = agent.errorReason ?? "";
+  if (/\b(ECONNRESET|EPIPE|UND_ERR_SOCKET)\b/i.test(reason))
+    return "Последний запуск прервался из-за обрыва соединения.";
+  if (/\b(ETIMEDOUT|timed out|timeout)\b/i.test(reason))
+    return "Последний запуск прервался по тайм-ауту.";
+  if (/\b(ECONNREFUSED|ENOTFOUND|EAI_AGAIN)\b/i.test(reason))
+    return "В последнем запуске не удалось подключиться к серверу.";
+  return "Последний запуск завершился с ошибкой.";
+}
+
+function availability(agent: Agent & {lifecycleState?: string; lifecycleHolds?: unknown[]}): string {
+  if (agent.lifecycleState === "ready" && !agent.lifecycleHolds?.length && !agent.pausedAt &&
+      agent.orgChainHealth?.status === "healthy")
+    return "Готов к новым заданиям.";
+  return "Готовность к новым заданиям не подтверждена.";
+}
+
+async function issueSummary(ctx: PluginContext, companyId: string, issueId?: string): Promise<string> {
+  if (!issueId) return "";
+  try {
+    const issue = await ctx.issues.get(issueId, companyId);
+    if (issue?.id !== issueId || issue.companyId !== companyId ||
+        !issue.identifier || !/^[A-Z][A-Z0-9]*-\d+$/.test(issue.identifier)) return "";
+    const id = issue.identifier;
+    switch (issue.status) {
+      case "done": return "✅ " + id + " выполнена.";
+      case "blocked": return "⛔ " + id + " заблокирована.";
+      case "cancelled": return "⚪ " + id + " отменена.";
+      case "in_review": return "🔍 " + id + " на проверке.";
+      case "in_progress": return "🟠 " + id + " ещё в работе.";
+      default: return "📋 " + id + " не закрыта.";
+    }
+  } catch { return ""; }
+}
+
 async function handleAgents(
   ctx: PluginContext,
   token: string,
@@ -304,6 +343,7 @@ async function handleAgents(
   messageThreadId?: number,
   publicUrl?: string,
   resolvedCompanyId?: string,
+  privateOwner?: string,
 ): Promise<void> {
   await sendChatAction(ctx, token, chatId);
 
@@ -318,9 +358,26 @@ async function handleAgents(
 
     const hasLinks = isExternalUrl(publicUrl);
     const statusEmoji: Record<string, string> = { active: "🟢", error: "🔴", paused: "🟡", idle: "⚪", running: "🔵" };
-    const lines = [escapeMarkdownV2("🤖") + " *Agents*", ""];
+    const privateChat = token === "private-chat";
+    const failed = privateChat ? agents.filter(a => a.status === "error") : [];
+    const refs = privateOwner && failed.length
+      ? await failedRunIssues(companyId, privateOwner, failed.map(a => a.id)).catch(() => new Map<string, string>())
+      : new Map<string, string>();
+    const summaries = new Map(await Promise.all(failed.map(async agent =>
+      [agent.id, await issueSummary(ctx, companyId, refs.get(agent.id))] as const)));
+    const lines = [privateChat ? "🤖 *Агенты*" : "🤖 *Agents*", ""];
     for (const agent of agents) {
       const emoji = statusEmoji[agent.status] ?? "⚪";
+      if (privateChat && agent.status === "error") {
+        const name = escapeMarkdownV2(agent.name);
+        const label = hasLinks ? "[" + name + "](" + publicUrl + "/agents/" + agent.id + ")" : "*" + name + "*";
+        if (lines.at(-1)) lines.push("");
+        lines.push(emoji + " " + label, escapeMarkdownV2(describeFailure(agent)));
+        const summary = summaries.get(agent.id);
+        if (summary) lines.push(escapeMarkdownV2(summary));
+        lines.push(escapeMarkdownV2(availability(agent)), "");
+        continue;
+      }
       if (hasLinks) {
         const url = `${publicUrl}/agents/${agent.id}`;
         lines.push(`${escapeMarkdownV2(emoji)} [${escapeMarkdownV2(agent.name)}](${url}) \\- ${escapeMarkdownV2(agent.status)}`);

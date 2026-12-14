@@ -70,6 +70,33 @@ export async function submit(board:Board,request:Request):Promise<Outcome>{
 
 type PendingRef = {issueId: string; id: string};
 type ListRequest = {pending: true; company: string; owner: string};
+type FailedRunsRequest = {failedAgents: string[]; company: string; owner: string};
+type RunRef = {agentId: string; issueId: string};
+
+// Only the latest run can explain the current error. Never return logs, errors
+// or titles from the Board process. The worker reads issues via its own SDK.
+export async function failedRunRefs(board: Board, ids: string[]): Promise<RunRef[]> {
+  const {company} = board.targets;
+  if (!uuid.test(company) || !Array.isArray(ids) || ids.length > 20 || !ids.every(id => typeof id === "string" && uuid.test(id)))
+    return [];
+  const refs = await Promise.all([...new Set(ids)].map(async agentId => {
+    try {
+      const [run] = await board.api("/companies/" + company + "/heartbeat-runs?agentId=" + agentId + "&limit=1&summary=true");
+      if (run?.companyId === company && run.agentId === agentId && ["failed", "timed_out"].includes(run.status)
+          && typeof run.issueId === "string" && uuid.test(run.issueId))
+        return {agentId, issueId: run.issueId as string};
+    } catch { /* Leave this agent's issue out if the host is unavailable. */ }
+    return null;
+  }));
+  return refs.filter((ref): ref is RunRef => ref !== null);
+}
+
+export async function failedRunIssues(company: string, owner: string, failedAgents: string[]): Promise<Map<string, string>> {
+  const output = await callHelper({company, owner, failedAgents});
+  const refs: RunRef[] = output.startsWith("[") ? JSON.parse(output) : [];
+  return new Map(refs.filter(ref => failedAgents.includes(ref.agentId) && uuid.test(ref.issueId))
+    .map(ref => [ref.agentId, ref.issueId]));
+}
 
 // Only return references. The plugin rechecks the full question via its SDK
 // immediately before delivery, and the helper rechecks again before writing.
@@ -102,10 +129,11 @@ export async function listPending(board: Board): Promise<PendingRef[]> {
 }
 
 const entry=fileURLToPath(import.meta.url);
-function callHelper(request:Request|ListRequest|{check:true;company:string;owner:string}):Promise<string>{
+function callHelper(request:Request|ListRequest|FailedRunsRequest|{check:true;company:string;owner:string}):Promise<string>{
   return new Promise(done=>{
     const child=execFile(process.execPath,[entry,"--local-board"],{
-      windowsHide:true,timeout:48000,maxBuffer:"pending" in request?1024*1024:1024,encoding:"utf8",
+      windowsHide:true,timeout:"failedAgents" in request?6000:48000,
+      maxBuffer:"pending" in request?1024*1024:4096,encoding:"utf8",
       env:{SystemRoot:"C:\\Windows",windir:"C:\\Windows",SystemDrive:"C:",PATH:"C:\\Windows\\System32"}
     },(err,out)=>{
       done(err?"unavailable":out.trim());
@@ -141,6 +169,7 @@ async function run():Promise<string>{
   const identity=await board.api("/cli-auth/me");
   if(identity.userId!==board.owner||!identity.companyIds.includes(board.targets.company))return "denied";
   if(req.pending===true)return JSON.stringify(await listPending(board));
+  if("failedAgents" in req)return JSON.stringify(await failedRunRefs(board,req.failedAgents));
   return req.check===true?"connected":submit(board,req);
 }
 if(process.argv[2]==="--local-board"&&resolve(process.argv[1])===entry){

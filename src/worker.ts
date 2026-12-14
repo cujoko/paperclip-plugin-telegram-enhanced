@@ -2937,7 +2937,7 @@ export async function handleUpdate(
     }
     const cid=await resolveCompanyIdOrNull(ctx,chat);
     if(!cid)return;
-    await handleCommand(ctx,token,chat,cmd[1].toLowerCase(),cmd[2]??"",undefined,baseUrl,publicUrl,cid,undefined,undefined,undefined,notificationFlagsOf(configFor(cid)));
+    await handleCommand(ctx,token,chat,cmd[1].toLowerCase(),cmd[2]??"",undefined,baseUrl,publicUrl,cid,undefined,undefined,undefined,notificationFlagsOf(configFor(cid)),config.telegramActorMappings?.[chat]);
     activity.lastStage="handled";
     return;
   }
