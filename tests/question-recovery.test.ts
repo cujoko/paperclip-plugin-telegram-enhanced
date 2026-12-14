@@ -68,6 +68,19 @@ async function start(prompt:string, changes:object={}, failSend=false) {
 const scan=()=>h.runJob("sync-question-cards");
 const missed=[{id,issueId}];
 
+it("sends issue completions silently without muting questions in the same chat",async()=>{
+  vi.mocked(pendingQuestions).mockResolvedValue(missed);
+  const {messages}=await start("Choose a color");
+  expect(messages).toHaveLength(1);
+  expect(messages[0].text).toContain("Choose a color");
+  expect(messages[0].disable_notification).toBeUndefined();
+  await h.emit("issue.updated",{status:"done",identifier:"TEAM-10",title:"Example",comment:"Finished"},
+    {companyId:company,entityType:"issue",entityId:issueId});
+  expect(messages).toHaveLength(2);
+  expect(messages[1].text).toContain("Issue Completed");
+  expect(messages[1].disable_notification).toBe(true);
+});
+
 it("recovers an actionable question on startup and skips later scans and events",async()=>{
   vi.mocked(pendingQuestions).mockResolvedValue(missed);
   const {messages}=await start("Собрать макет и остановиться до установки?");

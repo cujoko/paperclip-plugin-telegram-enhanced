@@ -4,6 +4,8 @@ This fork of [Enhanced](https://github.com/odience-network/paperclip-plugin-tele
 
 ## Behaviour
 
+- When enabled, issue completion messages arrive silently. To hide them entirely, turn off `notifyOnIssueDone`. Questions and approval requests keep their usual notification settings.
+
 - For agents in error, `/agents` separates the failed run, the current status of its issue and the agent's readiness. The local Board helper reads the latest run summary for up to 20 affected agents and returns only matching agent and issue IDs. The worker checks the issue through the plugin SDK. Missing details are omitted. Raw diagnostics stay local. The `questions-only` scope describes writes. The `readFailedRunIssueIds` flag indicates the additional read.
 
 - At startup and every five minutes, the plugin checks the owner's active attention feed for missed questions. The helper returns only issue and interaction IDs. The worker rechecks each question and uses the same delivery record as live events. The next sync retries failed deliveries. Dismissed, archived and snoozed questions are excluded from recovery.

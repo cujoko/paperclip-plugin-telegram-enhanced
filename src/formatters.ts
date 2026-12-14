@@ -199,6 +199,7 @@ export function formatIssueDone(event: PluginEvent, opts?: IssueLinksOpts): Form
     text: lines.join("\n"),
     options: {
       parseMode: "MarkdownV2",
+      disableNotification: true,
       ...(button ? { inlineKeyboard: [[button]] } : {}),
     },
   };
