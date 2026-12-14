@@ -201,7 +201,7 @@ async function handleStatus(
       "",
       `${escapeMarkdownV2("🤖")} Active agents: *${activeAgents.length}*/${escapeMarkdownV2(String(agents.length))}`,
       `${escapeMarkdownV2("📋")} Recent issues: *${escapeMarkdownV2(String(issues.length))}* \\(${escapeMarkdownV2(String(doneIssues.length))} done\\)`,
-      token==="private-chat" ? "Board — ответы на вопросы в Telegram" : boardApiToken
+      token==="private-chat" ? "Board — answer questions in Telegram" : boardApiToken
         ? `${escapeMarkdownV2("🔑")} Board access: connected`
         : `${escapeMarkdownV2("⚠️")} *Board access: not configured* \\- question/confirmation cards cannot be answered from Telegram until a board API token is set`,
     ];
@@ -222,7 +222,7 @@ async function handleStatus(
     });
   } catch (err) {
     if (token === "private-chat") {
-      await sendMessage(ctx, token, chatId, "Не удалось получить состояние Paperclip. Попробуй /status ещё раз.");
+      await sendMessage(ctx, token, chatId, "Could not load Paperclip status. Try /status again.");
       return;
     }
     // Report the actual failure. Blaming every error on a missing /connect link
@@ -292,7 +292,7 @@ async function handleIssues(
       ctx,
       token,
       chatId,
-      token === "private-chat" ? "Не удалось получить список задач. Попробуй /issues ещё раз." :
+      token === "private-chat" ? "Could not load issues. Try /issues again." :
         `Could not fetch issues${filter}. Make sure this chat is linked with /connect.`,
       { messageThreadId },
     );
@@ -303,19 +303,19 @@ function describeFailure(agent: Agent): string {
   // Never send the raw diagnostic to Telegram. It can contain credentials.
   const reason = agent.errorReason ?? "";
   if (/\b(ECONNRESET|EPIPE|UND_ERR_SOCKET)\b/i.test(reason))
-    return "Последний запуск прервался из-за обрыва соединения.";
+    return "The last run stopped because the connection was lost.";
   if (/\b(ETIMEDOUT|timed out|timeout)\b/i.test(reason))
-    return "Последний запуск прервался по тайм-ауту.";
+    return "The last run timed out.";
   if (/\b(ECONNREFUSED|ENOTFOUND|EAI_AGAIN)\b/i.test(reason))
-    return "В последнем запуске не удалось подключиться к серверу.";
-  return "Последний запуск завершился с ошибкой.";
+    return "The last run could not connect to the server.";
+  return "The last run failed.";
 }
 
 function availability(agent: Agent & {lifecycleState?: string; lifecycleHolds?: unknown[]}): string {
   if (agent.lifecycleState === "ready" && !agent.lifecycleHolds?.length && !agent.pausedAt &&
       agent.orgChainHealth?.status === "healthy")
-    return "Готов к новым заданиям.";
-  return "Готовность к новым заданиям не подтверждена.";
+    return "Ready for new tasks.";
+  return "Readiness for new tasks is unknown.";
 }
 
 async function issueSummary(ctx: PluginContext, companyId: string, issueId?: string): Promise<string> {
@@ -326,12 +326,12 @@ async function issueSummary(ctx: PluginContext, companyId: string, issueId?: str
         !issue.identifier || !/^[A-Z][A-Z0-9]*-\d+$/.test(issue.identifier)) return "";
     const id = issue.identifier;
     switch (issue.status) {
-      case "done": return "✅ " + id + " выполнена.";
-      case "blocked": return "⛔ " + id + " заблокирована.";
-      case "cancelled": return "⚪ " + id + " отменена.";
-      case "in_review": return "🔍 " + id + " на проверке.";
-      case "in_progress": return "🟠 " + id + " ещё в работе.";
-      default: return "📋 " + id + " не закрыта.";
+      case "done": return "✅ " + id + " completed.";
+      case "blocked": return "⛔ " + id + " blocked.";
+      case "cancelled": return "⚪ " + id + " cancelled.";
+      case "in_review": return "🔍 " + id + " in review.";
+      case "in_progress": return "🟠 " + id + " in progress.";
+      default: return "📋 " + id + " still open.";
     }
   } catch { return ""; }
 }
@@ -365,7 +365,7 @@ async function handleAgents(
       : new Map<string, string>();
     const summaries = new Map(await Promise.all(failed.map(async agent =>
       [agent.id, await issueSummary(ctx, companyId, refs.get(agent.id))] as const)));
-    const lines = [privateChat ? "🤖 *Агенты*" : "🤖 *Agents*", ""];
+    const lines = ["🤖 *Agents*", ""];
     for (const agent of agents) {
       const emoji = statusEmoji[agent.status] ?? "⚪";
       if (privateChat && agent.status === "error") {
@@ -395,7 +395,7 @@ async function handleAgents(
       ctx,
       token,
       chatId,
-      token === "private-chat" ? "Не удалось получить список агентов. Попробуй /agents ещё раз." :
+      token === "private-chat" ? "Could not load agents. Try /agents again." :
         "Could not fetch agents. Make sure this chat is linked with /connect.",
       { messageThreadId },
     );

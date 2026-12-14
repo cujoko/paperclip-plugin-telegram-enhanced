@@ -98,7 +98,7 @@ async function settle(
     | { action: "reject"; reason?: string },
 ): Promise<SendResult> {
   if (deps.token==="private-chat") {
-    if(decision.action!=="respond")return {ok:false,message:"Согласование доступно только в Paperclip."};
+    if(decision.action!=="respond")return {ok:false,message:"Approvals are only available in Paperclip."};
     activity.lastStage="board";
     const outcome=await answerCard(card, decision.answers);
     activity.board=outcome;
@@ -108,9 +108,9 @@ async function settle(
     }
     if(outcome==="closed") {
       await syncCards(deps,{issueId:card.issueId});
-      return {ok:false,message:"Вопрос уже закрыт."};
+      return {ok:false,message:"This question is already closed."};
     }
-    return {ok:false,message:outcome==="denied"?"Проверь вопрос и варианты в Paperclip.":"Не удалось подтвердить ответ. Проверь задачу в Paperclip."};
+    return {ok:false,message:outcome==="denied"?"Check the question and options in Paperclip.":"Could not confirm your answer. Check the issue in Paperclip."};
   }
   const boardApiToken = deps.boardApiToken ?? (await deps.resolveBoardToken?.(card.companyId));
   if (!boardApiToken) {
@@ -192,7 +192,7 @@ export async function handleCardCallback(
   }
 
   const submitAnswers=async()=>{
-    if(token==="private-chat")await answerCallbackQuery(ctx,token,query.id,"Отправляю ответ…");
+    if(token==="private-chat")await answerCallbackQuery(ctx,token,query.id,"Sending your answer…");
     const result = await settle(deps, ref, card, actor, { action: "respond", answers: buildAnswers(card) });
     if(token!=="private-chat")await answerCallbackQuery(ctx, token, query.id, result.ok ? "Sent" : result.message);
     else if(!result.ok)await sendMessage(ctx,token,ref.chatId,result.message,{replyToMessageId:ref.messageId});
@@ -219,13 +219,13 @@ export async function handleCardCallback(
     activity.lastStage="prompt";
     const prior=await getAwaitingText(ctx,ref.chatId);
     if(prior?.messageId===ref.messageId&&prior.questionId===toggled.questionId&&prior.promptId&&Date.now()-(prior.sentAt??0)<15000){
-      await answerCallbackQuery(ctx,token,query.id,"Ответь на приглашение в чате");
+      await answerCallbackQuery(ctx,token,query.id,"Reply to the prompt in the chat");
       return true;
     }
-    await answerCallbackQuery(ctx,token,query.id,"Введи свой ответ");
+    await answerCallbackQuery(ctx,token,query.id,"Type your answer");
     await saveCard(ctx,ref,card);
-    const sent=await sendMessage(ctx,token,ref.chatId,"Напиши свой вариант в ответ на это сообщение.",{
-      replyToMessageId:ref.messageId,replyPlaceholder:"Свой ответ"
+    const sent=await sendMessage(ctx,token,ref.chatId,"Reply to this message with your answer.",{
+      replyToMessageId:ref.messageId,replyPlaceholder:"Custom answer"
     });
     activity.prompt=!!sent;
     await setAwaitingText(ctx,ref.chatId,{messageId:ref.messageId,questionId:toggled.questionId,promptId:sent??undefined,sentAt:Date.now()});
@@ -235,7 +235,7 @@ export async function handleCardCallback(
   await rerender(deps, ref, card);
   if (toggled.kind === "needs_text") {
     await setAwaitingText(ctx, ref.chatId, { messageId: ref.messageId, questionId: toggled.questionId });
-    await answerCallbackQuery(ctx, token, query.id, token==="private-chat"?"Ответь текстом на сообщение с вопросом":"Type your answer as a reply to this message");
+    await answerCallbackQuery(ctx, token, query.id, "Type your answer as a reply to this message");
   } else {
     await answerCallbackQuery(ctx, token, query.id, "Selected");
   }

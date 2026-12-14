@@ -28,7 +28,12 @@ export const activity = {
 const origin = "https://api.telegram.org";
 const privateMethods = new Set(["sendMessage", "sendDocument", "editMessageText", "getChat", "sendChatAction"]);
 const otherMethods = new Set(["getMe", "getUpdates", "setMyCommands", "answerCallbackQuery"]);
-export const readCommands = ["status", "agents", "issues", "help"];
+// Keep the menu compact on phones. /help still works when typed in chat.
+const privateMenu = [
+  { command: "status", description: "Overview" },
+  { command: "issues", description: "Open issues" },
+  { command: "agents", description: "Agent status" },
+];
 type Binding = { chat: string; token: string };
 export function pairState(company:string,botId:string,chat:string) {
   const partition="telegram-"+createHash("sha256").update(botId+"/"+chat).digest("hex").slice(0,20);
@@ -72,7 +77,10 @@ export function privateTelegram(pair: Binding, send: typeof fetch = fetch, porta
     if((init.method||"GET")!==(get?"GET":"POST"))throw Error("Wrong method");
     const form=init.body instanceof FormData?init.body:null;
     const data=typeof init.body==="string"?JSON.parse(init.body):{};
-    if(method==="setMyCommands")data.commands=data.commands.filter((c:{command:string})=>readCommands.includes(c.command));
+    if(method==="setMyCommands"){
+      const offered = new Set(data.commands.map((c: {command: string}) => c.command));
+      data.commands = privateMenu.filter(c => offered.has(c.command));
+    }
     if(privateMethods.has(method)){
       const ids=form?form.getAll("chat_id"):[data.chat_id];
       if(ids.length!==1||String(ids[0])!==pair.chat||data.inline_message_id||data.business_connection_id||
@@ -85,7 +93,7 @@ export function privateTelegram(pair: Binding, send: typeof fetch = fetch, porta
           return b.callback_data&&/^qc:(s|o:\d+:\d+)$/.test(b.callback_data)
             ?[{text:b.text,callback_data:b.callback_data}]:[];
         });
-        if(portal&&!buttons.length&&rows.length)buttons.push({text:"Открыть в Paperclip",url:portal+"/inbox"});
+        if(portal&&!buttons.length&&rows.length)buttons.push({text:"Open in Paperclip",url:portal+"/inbox"});
         data.reply_markup.inline_keyboard=buttons.map(b=>[b]);
       }
       if(data.text)data.link_preview_options={is_disabled:true};

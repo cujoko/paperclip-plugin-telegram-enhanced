@@ -16,12 +16,12 @@ export function localCard(card: QuestionCard,t:Record<string,unknown>,owner:stri
   const url=portal+"/issues/"+code+"#interaction-"+card.interactionId;
   // Do not export the surrounding issue title, comments or unrelated context.
   card.context={issueIdentifier:code,agentName:card.context.agentName};
-  const link={text:"Ответить в Paperclip",url};
+  const link={text:"Answer in Paperclip",url};
   card.links={issueMd:escapeMarkdownV2(code),issueButton:link};
   const stored=parseCardQuestions(t.payload);
   if(stored.length)card.questions=stored; // includes synthetic options for free text
-  for(const field of stored)for(const option of field.options)if(option.freeText)option.label="Свой ответ";
-  card.submitLabel="Отправить";
+  for(const field of stored)for(const option of field.options)if(option.freeText)option.label="Custom answer";
+  card.submitLabel="Send";
   const prompt=card.kind==="request_confirmation"?card.confirm?.prompt:card.questions.map(q=>q.prompt).join("\n");
   const visible=[card.title,t.summary,card.context.agentName,prompt,...card.questions.flatMap(q=>[q.helpText,...q.options.map(o=>o.label)])].join(" ");
   const safe=!!prompt&&!sensitive.test(visible);
@@ -32,7 +32,7 @@ export function localCard(card: QuestionCard,t:Record<string,unknown>,owner:stri
     card.boardDigest=fingerprint(t);
     return renderCard(card,card.links);
   }
-  return {text:escapeMarkdownV2(code+" · Нужен ответ"+(safe?"\n\n"+prompt.slice(0,1300):"")),keyboard:[[link]]};
+  return {text:escapeMarkdownV2(code+" · Answer needed"+(safe?"\n\n"+prompt.slice(0,1300):"")),keyboard:[[link]]};
 }
 
 export async function localUpdate(ctx:PluginContext,update:TelegramUpdate,chat:string,company:string,owner:string):Promise<boolean>{
@@ -50,14 +50,14 @@ export async function localUpdate(ctx:PluginContext,update:TelegramUpdate,chat:s
     card.ownerUserId===owner&&card.companyId===company&&card.chatId===chat&&card.messageId===ref.messageId;
   if(!valid){
     activity.lastStage="invalid";
-    if(query)await answerCallbackQuery(ctx,alias,query.id,"Открой актуальный вопрос в Paperclip.");
+    if(query)await answerCallbackQuery(ctx,alias,query.id,"Open the current question in Paperclip.");
     return true;
   }
   const deps={ctx,token:alias,baseUrl:"http://127.0.0.1:3100",telegramActorMappings:{[chat]:owner}};
   if(query){
     const cb=parseCardCallback(query.data??"");
     if(!cb||(cb.type!=="option"&&cb.type!=="submit")){
-      await answerCallbackQuery(ctx,alias,query.id,"Согласования доступны только в Paperclip.");
+      await answerCallbackQuery(ctx,alias,query.id,"Approvals are only available in Paperclip.");
       return true;
     }
     activity.lastStage="callback";
@@ -68,7 +68,7 @@ export async function localUpdate(ctx:PluginContext,update:TelegramUpdate,chat:s
   const text=msg!.text!.trim();
   if("forward_origin" in msg!||"via_bot" in msg!||"sender_chat" in msg!||text.startsWith("/")||
      !text||text.length>4096||sensitive.test(text)||!card.questions.some(q=>!q.options.length||q.options.some(o=>o.freeText))){
-    await sendMessage(ctx,alias,chat,"Текст не передан. Выбери вариант на карточке или открой задачу в Paperclip.");
+    await sendMessage(ctx,alias,chat,"Answer not sent. Choose an option or open the issue in Paperclip.");
     return true;
   }
   activity.lastStage="reply";

@@ -65,12 +65,12 @@ it("does not mistake an actual data failure for a question or expose the error",
   await command("/agents");
   expect(messages).toHaveLength(1);
   expect(messages[0]).toContain("/agents");
-  expect(messages[0]).not.toMatch(/вопрос|private host details|connect/);
+  expect(messages[0]).not.toMatch(/question|private host details|connect/);
 });
 
 const failed = {id:"lead",name:"Team_Lead",status:"error",lifecycleState:"ready",
   orgChainHealth:{status:"healthy"},errorReason:"read ECONNRESET private host details"};
-it.each([["done","✅","выполнена"],["blocked","⛔","заблокирована"],["in_progress","🟠","ещё в работе"]])(
+it.each([["done","✅","completed"],["blocked","⛔","blocked"],["in_progress","🟠","in progress"]])(
   "reports an independent %s issue state after a failed run", async(status,icon,label)=>{
     const {ctx,command,messages}=fixture();
     ctx.agents.list.mockResolvedValueOnce([failed,{id:"other",name:"Other",status:"idle"}]);
@@ -81,9 +81,9 @@ it.each([["done","✅","выполнена"],["blocked","⛔","заблокир�
     expect(ctx.issues.get).toHaveBeenCalledWith("task",companyId);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain("🔴 *Team\\_Lead*");
-    expect(messages[0]).toContain("обрыва соединения");
+    expect(messages[0]).toContain("connection was lost");
     expect(messages[0]).toContain(icon+" TEAM\\-7 "+label);
-    expect(messages[0]).toContain("Готов к новым заданиям");
+    expect(messages[0]).toContain("Ready for new tasks");
     expect(messages[0]).toContain("Other");
     expect(messages[0]).not.toContain("private host details");
   });
@@ -92,9 +92,9 @@ it("keeps the roster and avoids a readiness claim if diagnostics are incomplete"
   ctx.agents.list.mockResolvedValueOnce([{...failed,lifecycleState:"blocked",errorReason:"sensitive diagnostic"}]);
   vi.mocked(failedRunIssues).mockRejectedValueOnce(Error("private host details"));
   await command("/agents");
-  expect(messages[0]).toContain("завершился с ошибкой");
-  expect(messages[0]).toContain("не подтверждена");
-  expect(messages[0]).not.toMatch(/sensitive|private host|Готов к новым|выполнена/);
+  expect(messages[0]).toContain("The last run failed");
+  expect(messages[0]).toContain("Readiness for new tasks is unknown");
+  expect(messages[0]).not.toMatch(/sensitive|private host|Ready for new|completed/);
   expect(ctx.issues.get).not.toHaveBeenCalled();
 });
 it("does not display another company's issue or claim readiness with an invalid manager",async()=>{
@@ -103,8 +103,8 @@ it("does not display another company's issue or claim readiness with an invalid 
   vi.mocked(failedRunIssues).mockResolvedValueOnce(new Map([["lead","task"]]));
   ctx.issues.get.mockResolvedValueOnce({id:"task",companyId:"other",identifier:"OTHER-1",status:"done"});
   await command("/agents");
-  expect(messages[0]).toContain("не подтверждена");
-  expect(messages[0]).not.toMatch(/OTHER|выполнена/);
+  expect(messages[0]).toContain("Readiness for new tasks is unknown");
+  expect(messages[0]).not.toMatch(/OTHER|completed/);
 });
 it("returns only matching issue references from the latest failed run",async()=>{
   const company="11111111-1111-4111-8111-111111111111";

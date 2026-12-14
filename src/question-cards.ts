@@ -497,7 +497,7 @@ function renderCardPass(card: QuestionCard, links: RenderLinks, compact: boolean
     if (!isOneTap(card)) {
       keyboard.push([{ text: `📨 ${card.submitLabel ?? "Send"}`, callback_data: `${CALLBACK_PREFIX}:s` }]);
     }
-    const hint = card.boardDigest ? "Выбери вариант или ответь текстом на это сообщение." : "Tap an option or reply to this message with your own answer.";
+    const hint = "Tap an option or reply to this message with your own answer.";
     lines.push("", `_${esc(hint)}_`);
   }
 

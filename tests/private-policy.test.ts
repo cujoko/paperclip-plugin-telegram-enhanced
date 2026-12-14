@@ -1,6 +1,7 @@
 import {test, expect} from "vitest";
 import {privateTelegram,alias} from "../src/private-policy.js";
 import {handleUpdate} from "../src/worker.js";
+import {BOT_COMMANDS} from "../src/commands.js";
 
 const chat="5010000",pair={chat,token:"offline-test-token"};
 const base="https://api.telegram.org/bot"+alias+"/";
@@ -45,4 +46,16 @@ test("reject foreign senders, do not accept approvals or tasks by reply",async()
 test("do not log credentials on a transport failure",async()=>{
   const broken=privateTelegram(pair,async(url)=>{throw Error(String(url))});
   await expect(broken.fetch(base+"getMe")).rejects.toThrow(/^Telegram transport failed: getMe$/);
+});
+test("the private menu publishes only three short labels, leaving /help available by text",async()=>{
+  const menu = privateTelegram(pair, async(url,init)=>{
+    expect(String(url)).toMatch(/\/setMyCommands$/);
+    expect(JSON.parse(String(init?.body)).commands).toEqual([
+      {command:"status",description:"Overview"},
+      {command:"issues",description:"Open issues"},
+      {command:"agents",description:"Agent status"},
+    ]);
+    return new Response(JSON.stringify({ok:true,result:true}));
+  });
+  await menu.fetch(base+"setMyCommands",post({commands:BOT_COMMANDS}));
 });

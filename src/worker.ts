@@ -1579,8 +1579,8 @@ export const plugin = definePlugin({
                         const src=update.callback_query?.message??update.message;
                         if(src?.chat.type==="private"&&String(src.chat.id)===config.defaultChatId){
                           const problem = update.callback_query || update.message?.reply_to_message
-                            ? "Не удалось подтвердить обработку. Проверь вопрос в Paperclip."
-                            : "Не удалось обработать сообщение. Попробуй команду ещё раз.";
+                            ? "Could not confirm your response. Check the question in Paperclip."
+                            : "Could not process your message. Try the command again.";
                           await sendMessage(ctx,token,config.defaultChatId,problem).catch(()=>null);
                         }
                       }
@@ -2931,7 +2931,7 @@ export async function handleUpdate(
     const cmd=/^\/(status|issues|agents)(?:@\w+)?(?:\s+(.*))?$/i.exec(message.text.trim());
     activity.lastStage = cmd ? "command:" + cmd[1].toLowerCase() : "help";
     if(!cmd){
-      await sendMessage(ctx,token,chat,"/status — состояние Paperclip\n/issues — задачи\n/agents — агенты\n\nВыбери вариант кнопкой. Для своего ответа ответь текстом на карточку вопроса. Согласования остаются в Paperclip.");
+      await sendMessage(ctx,token,chat,"/status — Overview\n/issues — Open issues\n/agents — Agent status\n\nTap an option or reply to the question with your own answer. Approvals are only available in Paperclip.");
       activity.lastStage="handled";
       return;
     }

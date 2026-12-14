@@ -72,6 +72,10 @@ it("recovers an actionable question on startup and skips later scans and events"
   vi.mocked(pendingQuestions).mockResolvedValue(missed);
   const {messages}=await start("Собрать макет и остановиться до установки?");
   expect(messages).toHaveLength(1);
+  expect(messages[0].text).toContain("Собрать макет и остановиться до установки");
+  expect(messages[0].text).toContain("Tap an option");
+  const labels=messages[0].reply_markup.inline_keyboard.flat().map((button:any)=>button.text);
+  expect(labels).toEqual(expect.arrayContaining(["Только собрать","✍️ Custom answer","Answer in Paperclip"]));
   expect(messages[0].reply_markup.inline_keyboard.flat()[0].callback_data).toBe("qc:o:0:0");
   await scan();
   expect(activity.scanSkipped).toBe(1);
