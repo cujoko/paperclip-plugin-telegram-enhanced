@@ -114,6 +114,23 @@ describe("formatIssueDone", () => {
     expect(msg.text).toContain("Board prep package completed for Q3");
   });
 
+  it("omits a damaged completion note but keeps the silent issue link", () => {
+    const msg = formatIssueDone(
+      mockEvent({ title: "Ревью", comment: "## \uFFFD\uFFFD\uFFFD\nUnusable details" }),
+      { baseUrl: "https://app.example.com", issuePrefix: "PROJ" },
+    );
+    expect(msg.text).toContain("Ревью");
+    expect(msg.text).toContain("completion note was unreadable");
+    expect(msg.text).not.toMatch(/\uFFFD|Unusable details/);
+    expect(msg.options.inlineKeyboard?.[0][0].url).toBe("https://app.example.com/PROJ/issues/PROJ-42");
+    expect(msg.options.disableNotification).toBe(true);
+  });
+
+  it("keeps Cyrillic and isolated mentions of the replacement character", () => {
+    const comment = "Проверка закрыта ✅ Символ \uFFFD";
+    expect(formatIssueDone(mockEvent({comment})).text).toContain(comment);
+  });
+
   it("does not truncate comments well under the shared snippet limit", () => {
     const longComment = Array(80).fill("word").join(" ");
     const msg = formatIssueDone(mockEvent({ comment: longComment }));

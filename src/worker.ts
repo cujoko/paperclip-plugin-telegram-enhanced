@@ -2227,7 +2227,8 @@ export const plugin = definePlugin({
         event,
         () => ({
           text: rendered.text,
-          options: { parseMode: "MarkdownV2", inlineKeyboard: rendered.keyboard },
+          options: { parseMode: "MarkdownV2", inlineKeyboard: rendered.keyboard,
+            richPages: rendered.richHtml ? [{ html: rendered.richHtml }] : undefined },
         }),
         targetChatId ?? (eventConfig.approvalsChatId || eventConfig.defaultChatId),
         {

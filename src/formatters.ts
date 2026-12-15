@@ -1,6 +1,7 @@
 import type { PluginEvent } from "@paperclipai/plugin-sdk";
 import { escapeMarkdownV2, truncateAtWord } from "./telegram-api.js";
 import type { SendMessageOptions } from "./telegram-api.js";
+import { reportPages } from "./rich-messages.js";
 
 type Payload = Record<string, unknown>;
 
@@ -138,6 +139,9 @@ export function formatIssueCreated(event: PluginEvent, opts?: IssueLinksOpts): F
   return {
     text: lines.join("\n"),
     options: {
+      richPages: reportPages(`📋 Issue Created · ${identifier}`,
+        [title, status, priority, assigneeName, projectName].filter(Boolean).join(" · "),
+        p.description ? String(p.description) : null, opts?.textSnippetLimit),
       parseMode: "MarkdownV2",
       ...(button ? { inlineKeyboard: [[button]] } : {}),
     },
@@ -188,7 +192,11 @@ export function formatIssueDone(event: PluginEvent, opts?: IssueLinksOpts): Form
     `${bold(title)} ${esc("is now done.")}`,
   ];
 
-  if (comment) {
+  // Repeated Unicode replacement characters mean the source text was lost.
+  // Keep the issue link rather than quoting a different, possibly stale comment.
+  if (comment && /\uFFFD{2,}/u.test(comment)) {
+    lines.push("", esc("The completion note was unreadable. Check the issue for updates."));
+  } else if (comment) {
     const { snippet, truncated } = truncateSnippet(comment, opts);
     lines.push(`\n${esc(">")} ${esc(snippet)}`);
     if (truncated) appendReadMore(lines, issueUrl(identifier, opts));
@@ -200,6 +208,7 @@ export function formatIssueDone(event: PluginEvent, opts?: IssueLinksOpts): Form
     options: {
       parseMode: "MarkdownV2",
       disableNotification: true,
+      richPages: reportPages(`✅ Issue Completed · ${identifier}`, title, comment, opts?.textSnippetLimit),
       ...(button ? { inlineKeyboard: [[button]] } : {}),
     },
   };
@@ -229,6 +238,8 @@ export function formatIssueBlocked(event: PluginEvent, opts?: IssueLinksOpts): F
   return {
     text: lines.join("\n"),
     options: {
+      richPages: reportPages(`🚫 Issue Blocked · ${identifier}`, [title, assigneeName].filter(Boolean).join(" · "),
+        reason, opts?.textSnippetLimit),
       parseMode: "MarkdownV2",
       ...(button ? { inlineKeyboard: [[button]] } : {}),
     },
@@ -259,6 +270,8 @@ export function formatBoardMention(event: PluginEvent, opts?: IssueLinksOpts): F
   return {
     text: lines.join("\n"),
     options: {
+      richPages: reportPages(`📣 Board Mention · ${identifier}`, [title, authorName].filter(Boolean).join(" · "),
+        body, opts?.textSnippetLimit),
       parseMode: "MarkdownV2",
       ...(button ? { inlineKeyboard: [[button]] } : {}),
     },

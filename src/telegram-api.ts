@@ -1,4 +1,5 @@
 import type { PluginContext } from "@paperclipai/plugin-sdk";
+import type { RichPage } from "./rich-messages.js";
 import { METRIC_NAMES } from "./constants.js";
 import { countTelegramEvent } from "./telegram-metrics.js";
 
@@ -13,6 +14,7 @@ type InlineButton = {
 type InlineKeyboard = InlineButton[][];
 
 export type SendMessageOptions = {
+  richPages?: RichPage[];
   replyPlaceholder?: string;
   parseMode?: "MarkdownV2" | "HTML";
   replyToMessageId?: number;
@@ -61,15 +63,23 @@ async function sendMessageChunk(
   token: string,
   chatId: string,
   text: string,
-  options: SendMessageOptions,
+  options: SendMessageOptions & { richHtml?: string },
 ): Promise<SendMessageResult> {
   const body: Record<string, unknown> = {
     chat_id: chatId,
     text,
   };
 
-  if (options.parseMode) body.parse_mode = options.parseMode;
-  if (options.replyToMessageId) body.reply_to_message_id = options.replyToMessageId;
+  const method = options.richHtml ? "sendRichMessage" : "sendMessage";
+  if (options.richHtml) {
+    delete body.text;
+    body.rich_message = { html: options.richHtml };
+    if (options.replyToMessageId)
+      body.reply_parameters = { message_id: options.replyToMessageId, allow_sending_without_reply: true };
+  } else {
+    if (options.parseMode) body.parse_mode = options.parseMode;
+    if (options.replyToMessageId) body.reply_to_message_id = options.replyToMessageId;
+  }
   if (options.messageThreadId) body.message_thread_id = options.messageThreadId;
   if (options.disableNotification) body.disable_notification = true;
 
@@ -83,7 +93,7 @@ async function sendMessageChunk(
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const res = await ctx.http.fetch(`${TELEGRAM_API}/bot${token}/sendMessage`, {
+      const res = await ctx.http.fetch(`${TELEGRAM_API}/bot${token}/${method}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -99,7 +109,13 @@ async function sendMessageChunk(
           continue;
         }
 
-        if (options.parseMode === "MarkdownV2") {
+        // Only fall back on a definite rejection. A timeout may mean delivery succeeded.
+        if (options.richHtml && (res.status === 400 || res.status === 404)) {
+          ctx.logger.warn("Telegram rejected rich content, sending the standard notification");
+          const { richHtml, ...standard } = options;
+          return sendMessageWithResult(ctx, token, chatId, text, standard);
+        }
+        if (!options.richHtml && options.parseMode === "MarkdownV2") {
           ctx.logger.warn(`MarkdownV2 send failed, retrying as plain text: ${data.description ?? "unknown error"}`, {
             error: data.description,
           });
@@ -143,7 +159,8 @@ export async function sendMessageWithResult(
   text: string,
   options: SendMessageOptions = {},
 ): Promise<SendMessageResult> {
-  const chunks = splitTelegramMessage(text, options.parseMode);
+  const pages = options.richPages?.length ? options.richPages : undefined;
+  const chunks = pages ? pages.map(page => page.plain ?? text) : splitTelegramMessage(text, options.parseMode);
 
   let firstMessageId: number | null = null;
   let previousMessageId: number | null = null;
@@ -152,8 +169,9 @@ export async function sendMessageWithResult(
     const isFirst = i === 0;
     const isLast = i === chunks.length - 1;
 
-    const chunkOptions: SendMessageOptions = {
-      parseMode: options.parseMode,
+    const chunkOptions: SendMessageOptions & { richHtml?: string } = {
+      richHtml: pages?.[i].html,
+      parseMode: pages?.[i].plain != null ? undefined : options.parseMode,
       disableNotification: options.disableNotification,
     };
     if (isFirst) {
@@ -320,7 +338,7 @@ export async function editMessage(
   chatId: string,
   messageId: number,
   text: string,
-  options: { parseMode?: "MarkdownV2" | "HTML"; inlineKeyboard?: InlineKeyboard } = {},
+  options: Pick<SendMessageOptions, "parseMode" | "inlineKeyboard"> & { richHtml?: string } = {},
 ): Promise<boolean> {
   const body: Record<string, unknown> = {
     chat_id: chatId,
@@ -328,7 +346,10 @@ export async function editMessage(
     text,
   };
 
-  if (options.parseMode) body.parse_mode = options.parseMode;
+  if (options.richHtml) {
+    delete body.text;
+    body.rich_message = { html: options.richHtml };
+  } else if (options.parseMode) body.parse_mode = options.parseMode;
   if (options.inlineKeyboard) {
     body.reply_markup = { inline_keyboard: options.inlineKeyboard };
   } else {
@@ -342,6 +363,8 @@ export async function editMessage(
       body: JSON.stringify(body),
     });
     const data = (await res.json()) as { ok: boolean };
+    if (!data.ok && options.richHtml && res.status === 400)
+      return editMessage(ctx, token, chatId, messageId, text, { ...options, richHtml: undefined });
     return data.ok;
   } catch (err) {
     ctx.logger.error("Telegram editMessage failed", { error: String(err) });
@@ -721,6 +744,9 @@ function findSplitBoundary(
 ): { cutEnd: number; nextStart: number } {
   let safeHardEnd = retreatFromProtectedSpans(hardEnd, from, spans);
   if (safeHardEnd <= from) safeHardEnd = hardEnd;
+  // A hard cut in an unbroken run of emoji must not split a surrogate pair.
+  if (safeHardEnd > from + 1 && /[\uD800-\uDBFF]/.test(text[safeHardEnd - 1]) &&
+      /[\uDC00-\uDFFF]/.test(text[safeHardEnd])) safeHardEnd--;
 
   let cutEnd = findLastSafeSeparator(text, from, safeHardEnd, "\n\n", spans);
   if (cutEnd !== -1) return { cutEnd, nextStart: cutEnd + 2 };

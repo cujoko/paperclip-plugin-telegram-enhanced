@@ -48,6 +48,25 @@ test("reject replays, confirmations, changes, invalid choices and other owners b
   }
 });
 
+test("private question shows the full vetted context and keeps the buttons visible",()=>{
+  const helpText="Пример пояснения. ".repeat(30)+"Конец";
+  for (const context of [helpText,helpText+" пароль"]){
+    const interaction = {...t,payload:{questions:[{...q,helpText:context}]}};
+    const card = cardFromInteraction(interaction,{issueIdentifier:"TEAM-1",issueTitle:"private"})!;
+    const out=localCard(card,interaction,owner,portal);
+    if(context===helpText){
+      expect(out.richHtml).toContain(q.prompt);
+      expect(out.richHtml).toContain("<p>"+helpText+"</p>");
+      expect(out.richHtml).not.toContain("<details");
+      expect(out.richHtml).not.toContain("private");
+      expect(out.keyboard.flat()).toContainEqual(expect.objectContaining({callback_data:"qc:o:0:0"}));
+    }else{
+      expect(out.richHtml).toBeUndefined();
+      expect(out.text).not.toContain("пароль");
+    }
+  }
+});
+
 test("sensitive prompts are withheld and approvals remain web-only",()=>{
   for(const prompt of ["Назови пароль","Подтвердить оплату?"]){
     const interaction = {...t,payload:{questions:[{...q,prompt}]}};

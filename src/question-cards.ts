@@ -17,6 +17,7 @@
 
 import type { PluginContext } from "@paperclipai/plugin-sdk";
 import { escapeMarkdownV2 } from "./telegram-api.js";
+import { richBody, escapeHtml } from "./rich-messages.js";
 
 export type CardOption = { id: string; label: string; freeText?: boolean };
 
@@ -72,7 +73,7 @@ export type QuestionCard = {
 export type InteractionAnswer = { questionId: string; optionIds: string[]; otherText?: string };
 
 type InlineButton = { text: string; callback_data?: string; url?: string };
-export type RenderedCard = { text: string; keyboard: InlineButton[][] };
+export type RenderedCard = { text: string; keyboard: InlineButton[][]; richHtml?: string };
 
 const EXCERPT_MAX = 500;
 
@@ -516,6 +517,28 @@ function renderCardPass(card: QuestionCard, links: RenderLinks, compact: boolean
  * answerable is ever lost - only the prose around it is shortened.
  */
 export function renderCard(card: QuestionCard, links: RenderLinks): RenderedCard {
+  const result = standardCard(card, links);
+  // Only cards that have passed the private question filter may use this view.
+  if (card.boardDigest && card.kind === "ask_user_questions" && card.questions.some(q => q.helpText?.trim())) {
+    const who = card.context.agentName || "An agent";
+    const parts = [`<p><b>❓ ${escapeHtml(who)} asks · ${escapeHtml(card.context.issueIdentifier)}</b></p>`];
+    if (card.title) parts.push(`<p>${escapeHtml(plainInline(card.title))}</p>`);
+    card.questions.forEach((q, i) => {
+      const prefix = card.questions.length > 1 ? `${i + 1}. ` : "";
+      const mode = q.selectionMode === "multi" ? " (choose any)" : "";
+      parts.push(`<p><b>${prefix}${escapeHtml(plainInline(q.prompt))}</b>${mode}</p>`);
+      if (q.helpText?.trim()) parts.push(richBody(q.helpText));
+      const answer = card.texts[q.id];
+      if (answer) parts.push(`<p>✍️ ${escapeHtml(truncate(answer, 300))}</p>`);
+      if (!q.options.length) parts.push("<p><i>Reply to this message with your answer.</i></p>");
+    });
+    parts.push("<p><i>Tap an option or reply to this message with your own answer.</i></p>");
+    result.richHtml = parts.join("");
+  }
+  return result;
+}
+
+function standardCard(card: QuestionCard, links: RenderLinks): RenderedCard {
   const full = renderCardPass(card, links, false);
   if (full.text.length <= TELEGRAM_TEXT_LIMIT) return full;
 

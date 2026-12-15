@@ -26,7 +26,7 @@ export const activity = {
   questionScans: 0, lastScan: 0, scanPending: 0, scanSkipped: 0, scanErrors: 0,
 };
 const origin = "https://api.telegram.org";
-const privateMethods = new Set(["sendMessage", "sendDocument", "editMessageText", "getChat", "sendChatAction"]);
+const privateMethods = new Set(["sendMessage", "sendRichMessage", "sendDocument", "editMessageText", "getChat", "sendChatAction"]);
 const otherMethods = new Set(["getMe", "getUpdates", "setMyCommands", "answerCallbackQuery"]);
 // Keep the menu compact on phones. /help still works when typed in chat.
 const privateMenu = [
@@ -86,6 +86,12 @@ export function privateTelegram(pair: Binding, send: typeof fetch = fetch, porta
       if(ids.length!==1||String(ids[0])!==pair.chat||data.inline_message_id||data.business_connection_id||
           form?.has("business_connection_id")||form?.has("inline_message_id"))
         throw Error("Recipient blocked");
+      if(method==="sendRichMessage" || data.rich_message || form?.has("rich_message")){
+        const rich=data.rich_message;
+        if(form || typeof rich?.html!=="string" || Object.keys(rich).length!==1 ||
+          /<(?!\/?(?:p|b|i|code|pre|ul|li|table|tr|th|td|h3)>)/.test(rich.html))
+          throw Error("Unsupported rich content");
+      }
       if(data.reply_markup?.inline_keyboard){
         const rows=data.reply_markup.inline_keyboard as {text:string;url?:string;callback_data?:string}[][];
         const buttons=rows.flat().flatMap<{text:string;url?:string;callback_data?:string}>(b=>{

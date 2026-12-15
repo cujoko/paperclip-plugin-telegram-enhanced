@@ -52,8 +52,9 @@ function linksOf(card: QuestionCard): RenderLinks {
 }
 
 async function rerender(deps: CardFlowDeps, ref: CardRef, card: QuestionCard): Promise<void> {
-  const { text, keyboard } = renderCard(card, linksOf(card));
+  const { text, keyboard, richHtml } = renderCard(card, linksOf(card));
   await editMessage(deps.ctx, deps.token, ref.chatId, ref.messageId, text, {
+    richHtml,
     parseMode: "MarkdownV2",
     inlineKeyboard: keyboard,
   });

@@ -12,7 +12,7 @@ const http=privateTelegram(pair, async(url,init)=>{
 });
 const post=(args:object)=>({method:"POST",body:JSON.stringify(args)});
 test("outbound messages, files and edits are confined to the paired chat",async()=>{
-  for(const name of ["sendMessage","sendDocument","editMessageText","sendChatAction","getChat"]){
+  for(const name of ["sendMessage","sendRichMessage","sendDocument","editMessageText","sendChatAction","getChat"]){
     await expect(http.fetch(base+name,post({chat_id:100,text:"abc"}))).rejects.toThrow();
     await expect(http.fetch(base+name,post({}))).rejects.toThrow();
   }
