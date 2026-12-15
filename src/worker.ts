@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { localCard,localUpdate } from "./local-questions.js";
+import { senderLabel, signIssue, withSender } from "./sender.js";
 import { pendingQuestions } from "./local-board.js";
 import {settings as privateSettings, activity} from "./private-policy.js";
 import {
@@ -1035,7 +1036,7 @@ export async function sendToTelegramTool(
     return { content: JSON.stringify(result), data: result };
   }
 
-  const text = asNonEmptyString(p.text);
+  let text = asNonEmptyString(p.text);
   const markdownContent = asNonEmptyString(p.markdownContent);
   if (!text && !markdownContent) {
     const result = makeTelegramToolError("missing_content", "At least one of text or markdownContent is required.");
@@ -1056,6 +1057,10 @@ export async function sendToTelegramTool(
   }
 
   const parseMode = p.parseMode === "MarkdownV2" || p.parseMode === "HTML" ? p.parseMode : undefined;
+  if (token === "private-chat") {
+    const label = await senderLabel(ctx, runCtx.companyId, runCtx.agentId);
+    text = withSender(label, text ?? "", parseMode);
+  }
   const requestedMarkdownFileName = asNonEmptyString(p.markdownFileName) ?? DEFAULT_MARKDOWN_FILENAME;
   const sessionId = asNonEmptyString(p.sessionId);
 
@@ -1667,6 +1672,9 @@ export const plugin = definePlugin({
       if (!chatId) return null;
       const linksOpts = await resolveIssueLinksOpts(event.companyId);
       const msg = formatter(event, linksOpts);
+      if (token === "private-chat" && ["issue.created","issue.updated","issue.comment.created"].includes(event.eventType)) {
+        await signIssue(ctx, event, msg);
+      }
 
       let messageThreadId = parseTopicId(resolvedTopicId);
       if (!messageThreadId) {
@@ -1805,6 +1813,7 @@ export const plugin = definePlugin({
                 new Date(a.createdAt) > new Date(b.createdAt) ? a : b,
               );
               payload.comment = latest.body;
+              payload._noteAuthorId = latest.authorAgentId ?? null;
             }
           } catch { /* best effort */ }
         }
@@ -2025,6 +2034,7 @@ export const plugin = definePlugin({
                 new Date(a.createdAt) > new Date(b.createdAt) ? a : b,
               );
               payload.comment = latest.body;
+              payload._noteAuthorId = latest.authorAgentId ?? null;
             }
           } catch { /* best effort */ }
         }
