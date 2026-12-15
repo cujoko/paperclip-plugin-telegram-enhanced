@@ -67,36 +67,30 @@ test("private question shows the full vetted context and keeps the buttons visib
   }
 });
 
-test("a prohibition in the summary and prompt keeps read-only choices and custom replies available",()=>{
-  const summary="Проверка завершена. Повторная печать не разрешена.";
-  const options=[{id:"hold",label:"Оставить выпуск закрытым"},{id:"read",label:"Только прочитать чек 123"},
-    {id:"custom",freeText:true,label:"Other"}];
-  function render(prompt:string,choices=options){
-    const interaction={...t,summary,payload:{questions:[{...q,prompt,options:choices}]}};
+test("ordinary questions keep choices and custom replies regardless of decision wording",()=>{
+  for(const prompt of ["Повторная печать не разрешена. Как продолжить выпуск?",
+    "Подтвердить оплату?", "Какой коммит войдёт в релиз?", "Deploy to production?"]){
+    const interaction={...t,summary:"Согласование",payload:{questions:[{...q,prompt,options:[
+      {id:"later",label:"Отложить"},{id:"yes",label:"Разрешить"},{id:"custom",freeText:true}
+    ]}]}};
     const card=cardFromInteraction(interaction,{issueIdentifier:"TEAM-1"})!;
     const out=localCard(card,interaction,owner,portal);
-    return {card,buttons:out.keyboard.flat(),text:out.text};
-  }
-  const prompt=summary+" Что дальше?";
-  const result=render(prompt);
-  expect(result.card.boardDigest).toBeTruthy();
-  expect(result.text).toContain("Повторная печать не разрешена");
-  expect(result.buttons.map(b=>b.callback_data).filter(Boolean)).toEqual(["qc:o:0:0","qc:o:0:1","qc:o:0:2"]);
-  expect(result.buttons.some(b=>b.text.includes("Custom answer"))).toBe(true);
-  for(const other of [render(prompt+" Разрешить повторную печать?"),render("Печать не разрешена?"),
-    render(prompt,[...options,{id:"print",label:"Напечатать снова"}]),render(prompt+" Подтвердить оплату?")]){
-    expect(other.card.boardDigest).toBeUndefined();
-    expect(other.buttons.some(b=>b.callback_data)).toBe(false);
+    expect(card.boardDigest).toBe(fingerprint(interaction));
+    expect(out.keyboard.flat().map(b=>b.callback_data).filter(Boolean)).toEqual(["qc:o:0:0","qc:o:0:1","qc:o:0:2"]);
+    expect(out.keyboard.flat().some(b=>b.text.includes("Custom answer"))).toBe(true);
   }
 });
 
-test("sensitive prompts are withheld and approvals remain web-only",()=>{
-  for(const prompt of ["Назови пароль","Подтвердить оплату?"]){
-    const interaction = {...t,payload:{questions:[{...q,prompt}]}};
-    const card = cardFromInteraction(interaction,{issueIdentifier:"TEAM-1"})!;
-    const out = localCard(card,interaction,owner,portal);
+test("sensitive questions are withheld and formal confirmations remain web-only",()=>{
+  const prompt="Подтвердить оплату?";
+  for(const interaction of [
+    {...t,payload:{questions:[{...q,prompt:"Назови пароль"}]}},
+    {...t,kind:"request_confirmation",payload:{prompt}}
+  ]){
+    const card=cardFromInteraction(interaction,{issueIdentifier:"TEAM-1"})!;
+    const out=localCard(card,interaction,owner,portal);
     expect(card.boardDigest).toBeUndefined();
-    expect(out.keyboard.flat()).toEqual([expect.objectContaining({url:expect.stringContaining(portal)})]);
+    expect(out.keyboard.flat()).toEqual([{text:"Answer in Paperclip",url:expect.stringContaining(portal)}]);
     expect(out.text).not.toContain("пароль");
   }
 });

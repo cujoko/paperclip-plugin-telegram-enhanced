@@ -7,24 +7,6 @@ import { alias, activity } from "./private-policy.js";
 import { fingerprint } from "./local-board.js";
 
 const sensitive=/парол|token|токен|секрет|secret|ключ|bearer|password|https?:|[a-z0-9_-]{30,}/i;
-// "Остановиться" can describe a boundary on the work. Keep "остановить"
-// and "остановка" gated, along with all the other high-impact terms.
-const decision=/согласов|одобри|подтвер|разреш|доступ|найм|нанять|удал|релиз|депло|продак|боев|публика|оплат|плат[её]ж|расход|покуп|бюджет|слиян|мерж|пуш|коммит|перезапис|approve|confirm|grant|access|deploy|production|\bprod\b|release|merge|delete|destroy|drop|push|commit|publish|payment|hire|sudo|shutdown|перезагру|останов(?!иться(?:[^а-яё]|$))|отключ/iu;
-
-// A statement that printing is forbidden can be context for a read-only
-// follow-up. Never exempt a request for permission or an action button.
-function needsBoard(visible:string,card:QuestionCard,summary:unknown){
-  if(!decision.test(visible))return false;
-  if(card.kind!=="ask_user_questions"||card.questions.length!==1)return true;
-  const q=card.questions[0];
-  const choices=q.options.filter(o=>!o.freeText);
-  if(!choices.length||!choices.every(o=>
-    /^(?:оставить выпуск закрытым|оставить без изменений|только прочитать (?:чек|документ|запись)(?: №?\s*\d+)?)$/iu.test(o.label.trim())
-  ))return true;
-  const context=(s:string)=>s.replace(/(^|[.!]\s+|\n)(?:повторная )?печать не разрешена(?=\.|$)/giu,"$1");
-  return decision.test([card.title,context(String(summary??"")),card.context.agentName,
-    context(q.prompt),q.helpText,...q.options.map(o=>o.label)].join(" "));
-}
 
 export function localCard(card: QuestionCard,t:Record<string,unknown>,owner:string|undefined,portal:string){
   const code=card.context.issueIdentifier;
@@ -40,7 +22,7 @@ export function localCard(card: QuestionCard,t:Record<string,unknown>,owner:stri
   const prompt=card.kind==="request_confirmation"?card.confirm?.prompt:card.questions.map(q=>q.prompt).join("\n");
   const visible=[card.title,t.summary,card.context.agentName,prompt,...card.questions.flatMap(q=>[q.helpText,...q.options.map(o=>o.label)])].join(" ");
   const safe=!!prompt&&!sensitive.test(visible);
-  if(safe&&!needsBoard(visible,card,t.summary)&&owner&&t.addresseeUserId===owner&&!t.addresseeAgentId&&t.createdByAgentId&&
+  if(safe&&owner&&t.addresseeUserId===owner&&!t.addresseeAgentId&&t.createdByAgentId&&
      t.status==="pending"&&card.kind==="ask_user_questions"&&stored.length&&
      stored.every(q=>q.options.length<=12)&&stored.length<=10&&visible.length<=3000){
     card.ownerUserId=owner;

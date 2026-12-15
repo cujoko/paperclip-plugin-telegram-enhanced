@@ -95,14 +95,15 @@ it("recovers an actionable question on startup and skips later scans and events"
   await h.emit("agent.run.finished",{issueId},{companyId:company,entityType:"heartbeat_run",entityId:"run"});
   expect(messages).toHaveLength(1);
 });
-it("retries after a Board outage on the next job and keeps stop commands web-only",async()=>{
+it("retries after a Board outage and preserves reply buttons on questions about stopping a server",async()=>{
   vi.mocked(pendingQuestions).mockRejectedValueOnce(Error("offline")).mockResolvedValue(missed);
   const {messages}=await start("Остановить сервер?");
   expect(activity.scanErrors).toBe(1);
   await scan();
   await scan();
   expect(messages).toHaveLength(1);
-  expect(messages[0].reply_markup.inline_keyboard.flat().every((b:any)=>!!b.url)).toBe(true);
+  expect(messages[0].reply_markup.inline_keyboard.flat().map((b:any)=>b.callback_data).filter(Boolean))
+    .toEqual(["qc:o:0:0","qc:o:0:1"]);
 });
 it("retries a failed Telegram delivery without resending after success",async()=>{
   vi.mocked(pendingQuestions).mockResolvedValue(missed);
