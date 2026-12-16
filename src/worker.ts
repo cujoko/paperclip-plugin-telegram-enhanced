@@ -2147,6 +2147,8 @@ export const plugin = definePlugin({
       const interactionKind = String(interaction.kind ?? "");
       if (!token || !issueId || !interactionId || !CARD_KINDS.has(interactionKind)) return;
       if (interaction.status !== undefined && interaction.status !== "pending") return;
+      // An agent addressee must never fall back to the default human chat.
+      if (interaction.addresseeAgentId != null) return;
       if (await ctx.state.get(deliveredKey(interactionId))) return;
 
       const issue = await ctx.issues.get(issueId, companyId).catch(() => null);

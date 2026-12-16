@@ -68,6 +68,25 @@ async function start(prompt:string, changes:object={}, failSend=false) {
 const scan=()=>h.runJob("sync-question-cards");
 const missed=[{id,issueId}];
 
+it.each([null, owner])("keeps agent questions out of Telegram even with user %s",async user=>{
+  vi.mocked(pendingQuestions).mockResolvedValue([]);
+  const {messages}=await start("Verify access",{
+    addresseeAgentId:"reviewer",addresseeUserId:user,effectiveResolverPolicy:"anyone",
+  });
+  await h.emit("issue.interaction.created" as never,{}, {companyId:company,entityType:"issue",entityId:issueId});
+  await h.emit("agent.run.finished",{issueId},{companyId:company,entityType:"heartbeat_run",entityId:"run"});
+  await scan();
+  expect(messages).toEqual([]);
+});
+it("still delivers an owner's question once through events",async()=>{
+  vi.mocked(pendingQuestions).mockResolvedValue([]);
+  const {messages}=await start("Choose a color");
+  await h.emit("issue.interaction.created" as never,{}, {companyId:company,entityType:"issue",entityId:issueId});
+  await h.emit("agent.run.finished",{issueId},{companyId:company,entityType:"heartbeat_run",entityId:"run"});
+  expect(messages).toHaveLength(1);
+  expect(messages[0].reply_markup.inline_keyboard[0][0].callback_data).toBe("qc:o:0:0");
+});
+
 it("sends issue completions silently without muting questions in the same chat",async()=>{
   vi.mocked(pendingQuestions).mockResolvedValue(missed);
   const {messages}=await start("Choose a color");
