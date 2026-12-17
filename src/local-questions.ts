@@ -5,6 +5,7 @@ import { handleCardCallback, handleCardText } from "./question-card-flow.js";
 import { answerCallbackQuery, escapeMarkdownV2, sendMessage } from "./telegram-api.js";
 import { alias, activity } from "./private-policy.js";
 import { fingerprint } from "./local-board.js";
+import { adviceButton, advicePath, askAdvice } from "./private-advice.js";
 
 const sensitive=/парол|token|токен|секрет|secret|ключ|bearer|password|https?:|[a-z0-9_-]{30,}/i;
 
@@ -27,6 +28,7 @@ export function localCard(card: QuestionCard,t:Record<string,unknown>,owner:stri
      stored.every(q=>q.options.length<=12)&&stored.length<=10&&visible.length<=3000){
     card.ownerUserId=owner;
     card.boardDigest=fingerprint(t);
+    card.askCodex=!!advicePath();
     return renderCard(card,card.links);
   }
   const name=card.context.agentName;
@@ -54,6 +56,11 @@ export async function localUpdate(ctx:PluginContext,update:TelegramUpdate,chat:s
   }
   const deps={ctx,token:alias,baseUrl:"http://127.0.0.1:3100",telegramActorMappings:{[chat]:owner}};
   if(query){
+    if(query.data===adviceButton && card.askCodex){
+      const notice=await askAdvice(ctx,card,company,owner).catch(()=>"Codex unavailable. No answer submitted.");
+      await answerCallbackQuery(ctx,alias,query.id,notice);
+      return true;
+    }
     const cb=parseCardCallback(query.data??"");
     if(!cb||(cb.type!=="option"&&cb.type!=="submit")){
       await answerCallbackQuery(ctx,alias,query.id,"Approvals are only available in Paperclip.");

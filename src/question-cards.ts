@@ -61,6 +61,7 @@ export type QuestionCard = {
   ownerUserId?: string;
   /** Fingerprint of the original question presented to the paired user. */
   boardDigest?: string;
+  askCodex?: boolean;
   /** Pre-rendered issue links, so handlers outside the delivery scope can re-render. */
   links?: RenderLinks;
   chatId?: string;
@@ -502,6 +503,9 @@ function renderCardPass(card: QuestionCard, links: RenderLinks, compact: boolean
     lines.push("", `_${esc(hint)}_`);
   }
 
+  if (card.askCodex && card.boardDigest && card.kind === "ask_user_questions") {
+    keyboard.push([{text:"Ask Codex",callback_data:"qc:ask-codex"}]);
+  }
   if (links.issueButton) keyboard.push([links.issueButton]);
   return { text: lines.join("\n"), keyboard };
 }

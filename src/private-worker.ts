@@ -5,6 +5,7 @@ import {loadOpenCards,loadCard,getAwaitingText,saveCard,addOpenCard} from "./que
 import {getPersistedTelegramUpdateOffset,persistTelegramUpdateOffset} from "./polling-offset.js";
 import {useBoard} from "./local-board.js";
 import {metricHealth} from "./telegram-metrics.js";
+import {deliverAdvice} from "./private-advice.js";
 
 const upstream=plugin.definition;
 let company="", chat="", owner="", active=false;
@@ -75,6 +76,14 @@ const privatePlugin=definePlugin({
       await ctx.state.set(migrated,true);
     }
     await upstream.setup(ctx);
+    let checking=false;
+    setInterval(async()=>{
+      if(!active||checking||!owner)return;
+      checking=true;
+      try{await deliverAdvice(ctx,chat,company,owner);}
+      catch{ctx.logger.warn("Check local Codex advice delivery");}
+      finally{checking=false;}
+    },15000).unref();
   },
   async onConfigChanged(cfg,scope){
     if(scope?.companyId!==company)return;

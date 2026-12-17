@@ -4,6 +4,9 @@ This fork of [Enhanced](https://github.com/odience-network/paperclip-plugin-tele
 
 ## Behaviour
 
+- On Windows, an optional local Codex handoff worker can provide advice on eligible question cards. When an enabled worker is installed in the Handoff directory alongside the Board module, new private questions include **Ask Codex**. The worker must support the local .ask and .ready file protocol. Without it, leave the feature disabled by omitting the enabled file.
+- Requests contain IDs and a fingerprint. The worker fetches the pending question locally, checks the owner and returns a recommendation. The plugin verifies the original card and current interaction again before replying to the paired chat. Asking for advice does not submit a decision. A question that was answered or changed while waiting is skipped. Formal approvals remain in Paperclip. A .sending file indicates uncertain delivery and requires verification before any retry.
+
 - When enabled, issue completion messages arrive silently. To hide them entirely, turn off `notifyOnIssueDone`. Questions and approval requests keep their usual notification settings.
 
 - For agents in error, `/agents` separates the failed run, the current status of its issue and the agent's readiness. The local Board helper reads the latest run summary for up to 20 affected agents and returns only matching agent and issue IDs. The worker checks the issue through the plugin SDK. Missing details are omitted. Raw diagnostics stay local. The `questions-only` scope describes writes. The `readFailedRunIssueIds` flag indicates the additional read.

@@ -96,7 +96,7 @@ export function privateTelegram(pair: Binding, send: typeof fetch = fetch, porta
         const rows=data.reply_markup.inline_keyboard as {text:string;url?:string;callback_data?:string}[][];
         const buttons=rows.flat().flatMap<{text:string;url?:string;callback_data?:string}>(b=>{
           if(portal&&b.url?.startsWith(portal+"/")&&new URL(b.url).href.startsWith(portal+"/"))return [{text:b.text,url:b.url}];
-          return b.callback_data&&/^qc:(s|o:\d+:\d+)$/.test(b.callback_data)
+          return b.callback_data&&/^qc:(s|o:\d+:\d+|ask-codex)$/.test(b.callback_data)
             ?[{text:b.text,callback_data:b.callback_data}]:[];
         });
         if(portal&&!buttons.length&&rows.length)buttons.push({text:"Open in Paperclip",url:portal+"/inbox"});
